@@ -28,7 +28,7 @@ const TABS: { icon: TabIcon; label: string }[] = [
 /** Static copy of the signed-in tab bar, for the dev preview only. */
 export function PreviewTabs({ active, admin = false }: { active: string; admin?: boolean }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white" aria-label="Main">
+    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-[var(--nav)]" aria-label="Main">
       {admin ? <span className="mx-auto flex min-h-12 max-w-[480px] items-center justify-center border-b border-black/5 text-base font-semibold text-[var(--accent)]">Admin</span> : null}
       <div className="mx-auto grid max-w-[480px] grid-cols-5">
         {TABS.map((tab) => {

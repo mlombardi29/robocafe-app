@@ -220,7 +220,7 @@ export function TodayView({
           {outstanding.map((visit) => {
             const extra = extras?.get(visit.siteId);
             return (
-              <Link key={visit.siteId} to={`/service/${visit.siteId}`} className="block rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+              <Link key={visit.siteId} to={`/service/${visit.siteId}`} className="block rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-5 shadow-sm ring-1 ring-black/5">
                 <p className="text-sm font-semibold uppercase tracking-wide text-[var(--accent)]">{visit.action}</p>
                 <h2 className="mt-1 text-3xl font-semibold tracking-tight">{visit.shortName}</h2>
                 <p className="text-base text-stone-600">{visit.name}</p>
@@ -239,7 +239,7 @@ export function TodayView({
           })}
         </div>
       ) : !loading && !empty ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <section className="rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-5 shadow-sm ring-1 ring-black/5">
           <h2 className="text-2xl font-semibold tracking-tight">{doneToday.length > 0 ? "You're done for today" : "Nothing scheduled today"}</h2>
           {nextShifts.length > 0 ? (
             <>

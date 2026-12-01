@@ -70,8 +70,8 @@ export function SchedulePage() {
         {!roster.isLoading && !rosterOff ? (
           <Card>
             <ul className="grid gap-2">
-              {DAY_ORDER.map((weekday) => (
-                <li key={weekday} className="flex min-h-10 items-center justify-between gap-3">
+              {DAY_ORDER.map((weekday, index) => (
+                <li key={weekday} className={`flex min-h-10 items-center justify-between gap-3 rounded-xl px-2 ${index % 2 === 0 ? "bg-stone-100/80" : ""}`}>
                   <span className="text-stone-600">{DAY_LABEL[weekday]}</span>
                   <span className="font-semibold">{byDay.get(weekday) || "No one yet"}</span>
                 </li>
@@ -86,8 +86,8 @@ export function SchedulePage() {
         {!sites.isLoading && groups.size === 0 ? <p className="text-stone-600">Nothing on the schedule in the next two weeks.</p> : null}
         <div className="grid gap-3">
           {[...groups.entries()].map(([date, stops]) => (
-            <div key={date} className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-              <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">{formatPlanDay(date)}</p>
+            <div key={date} className="rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-4 shadow-sm ring-1 ring-black/5">
+              <p className="text-sm font-semibold uppercase tracking-wide text-[var(--accent)]">{formatPlanDay(date)}</p>
               <ul className="mt-2 grid gap-2">
                 {stops.map((stop) =>
                   date === clock.today ? (

@@ -37,6 +37,7 @@ import { SignInPage } from "./screens/SignIn";
 import { TimePage } from "./screens/Time";
 import { QuizPage, TrainingHome, TrainingModelPage } from "./screens/Training";
 import { TabGlyph, type TabIcon } from "./navIcons";
+import { ModeSwitch } from "./modeSwitch";
 import { PracticeBanner } from "./ui";
 import { UpdatePrompt } from "./updatePrompt";
 
@@ -152,10 +153,11 @@ function Shell() {
     <>
       <div className="mx-auto w-full max-w-[480px] px-4 pt-3">
         <PracticeBanner show={practice} />
+        <ModeSwitch />
       </div>
       <Outlet />
       <p className="sr-only">Build {UI_BUILD}</p>
-      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Main">
+      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-[var(--nav)] pb-[env(safe-area-inset-bottom)]" aria-label="Main">
         {admin ? (
           <NavLink
             to="/admin"

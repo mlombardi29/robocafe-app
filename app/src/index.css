@@ -4,13 +4,28 @@
 
 :root {
   color-scheme: light;
-  /* One blue on white. Practice uses these same tokens; the orange banner marks that mode. */
-  --bg: #ffffff;
+  --bg: #e7eef6;
   --ink: #0f172a;
   --accent: #1d4ed8;
-  --line: #cbd5e1;
+  --line: #94a3b8;
+  --nav: #ffffff;
+  --card: #ffffff;
   --nav-stack: calc(5.75rem + env(safe-area-inset-bottom));
   accent-color: var(--accent);
+}
+
+/* Practice is a different room, not a banner on the live app. */
+html[data-mode="practice"] {
+  --bg: #fff4e5;
+  --ink: #431407;
+  --accent: #9a3412;
+  --line: #fdba74;
+  --nav: #ffedd5;
+  --card: #fffbeb;
+}
+
+html[data-mode="practice"] .bg-white {
+  background-color: var(--card);
 }
 
 body {

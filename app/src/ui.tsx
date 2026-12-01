@@ -31,7 +31,7 @@ export function Button({ tone = "primary", className = "", ...props }: ButtonPro
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5 ${className}`}>{children}</section>;
+  return <section className={`rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-4 shadow-sm ring-1 ring-black/5 ${className}`}>{children}</section>;
 }
 
 export function Field({

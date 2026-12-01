@@ -15,13 +15,17 @@ import { turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
 import type { Role, SiteRow } from "../lib/types";
 import { CorrectionGlanceView } from "./CorrectionGlance";
+import { ModeSwitch } from "../modeSwitch";
 import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { useReorderBanner } from "./StockPages";
 import { ReorderBanner } from "./stockViews";
 
-const sections: { title: string; links: [string, string][] }[] = [
+const sections: { title: string; tint: string; ink: string; mark: string; links: [string, string][] }[] = [
   {
     title: "People",
+    tint: "#dbeafe",
+    ink: "#1e3a8a",
+    mark: "#1d4ed8",
     links: [
       ["/admin/people/new", "Add a person"],
       ["/admin/people", "Manage profiles"],
@@ -31,10 +35,16 @@ const sections: { title: string; links: [string, string][] }[] = [
   },
   {
     title: "Training",
+    tint: "#ccfbf1",
+    ink: "#115e59",
+    mark: "#0f766e",
     links: [["/admin/practice", "Reset one person's practice"]],
   },
   {
     title: "Scheduling",
+    tint: "#ede9fe",
+    ink: "#5b21b6",
+    mark: "#6d28d9",
     links: [
       ["/admin/shows", "RBC show days"],
       ["/admin/schedule", "Weekly schedule"],
@@ -45,6 +55,9 @@ const sections: { title: string; links: [string, string][] }[] = [
   },
   {
     title: "Payroll",
+    tint: "#d1fae5",
+    ink: "#065f46",
+    mark: "#047857",
     links: [
       ["/admin/payroll", "Payroll"],
       ["/admin/charges", "Labour & reimbursements"],
@@ -52,6 +65,9 @@ const sections: { title: string; links: [string, string][] }[] = [
   },
   {
     title: "Inventory",
+    tint: "#ffedd5",
+    ink: "#9a3412",
+    mark: "#c2410c",
     links: [
       ["/admin/checklist", "Order thresholds"],
       ["/inventory", "Stock"],
@@ -62,10 +78,16 @@ const sections: { title: string; links: [string, string][] }[] = [
   },
   {
     title: "Locations",
+    tint: "#e0f2fe",
+    ink: "#075985",
+    mark: "#0369a1",
     links: [["/admin/access", "Site access"]],
   },
   {
     title: "Settings",
+    tint: "#e2e8f0",
+    ink: "#1e293b",
+    mark: "#334155",
     links: [["/admin/settings", "Hours & config"]],
   },
 ];
@@ -118,32 +140,46 @@ export function AdminHome() {
   return (
     <Screen>
       <Title sub={pending.data ? `${pending.data} waiting` : "Nothing waiting"}>Admin</Title>
+      <ModeSwitch />
       <ReorderBanner items={reorder} />
-      <div className="grid gap-5">
-        {sections.map((section) => (
-          <section key={section.title}>
-            <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-500">{section.title}</h2>
-            <div className="grid gap-3">
-              {section.links.map(([to, label]) => {
-                const stockFlags = to === "/inventory" && board.data && !board.data.flagsMissing ? board.data.counts.serviceFlags : 0;
-                const coverage = to === "/admin/coverage" && board.data && !board.data.coverageMissing ? board.data.counts.coverageNeeded : 0;
-                const count = stockFlags || coverage;
-                return (
-                <Link key={to} to={to} className="flex min-h-12 items-center justify-between rounded-3xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
-                  <span>{label}</span>
-                  {to === "/admin/corrections" && (pending.data ?? 0) > 0 ? (
-                    <span className="rounded-full bg-red-700 px-2 text-sm text-white">{pending.data}</span>
+      <AdminMenuList
+        pending={pending.data ?? 0}
+        stockFlags={board.data && !board.data.flagsMissing ? board.data.counts.serviceFlags : 0}
+        coverage={board.data && !board.data.coverageMissing ? board.data.counts.coverageNeeded : 0}
+      />
+    </Screen>
+  );
+}
+
+export function AdminMenuList({ pending = 0, stockFlags = 0, coverage = 0 }: { pending?: number; stockFlags?: number; coverage?: number }) {
+  return (
+    <div className="grid gap-5">
+      {sections.map((section) => (
+        <section key={section.title}>
+          <h2 className="mb-2 rounded-xl px-3 py-2 text-sm font-bold uppercase tracking-wide" style={{ background: section.tint, color: section.ink }}>
+            {section.title}
+          </h2>
+          <div className="grid gap-2">
+            {section.links.map(([to, label]) => {
+              const count = to === "/inventory" ? stockFlags : to === "/admin/coverage" ? coverage : 0;
+              return (
+                <Link key={to} to={to} className="flex min-h-12 items-center gap-3 rounded-2xl bg-white px-3 text-lg font-semibold shadow-sm ring-1 ring-black/5" style={{ borderLeft: `4px solid ${section.mark}` }}>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: section.mark }} aria-hidden="true">
+                    {section.title.slice(0, 1)}
+                  </span>
+                  <span className="min-w-0 flex-1">{label}</span>
+                  {to === "/admin/corrections" && pending > 0 ? (
+                    <span className="rounded-full bg-red-700 px-2 text-sm text-white">{pending}</span>
                   ) : count > 0 ? (
                     <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-950">{count}</span>
                   ) : null}
                 </Link>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-      </div>
-    </Screen>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
 
