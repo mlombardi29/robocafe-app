@@ -24,6 +24,11 @@ function item(partial: Partial<DueItem> & Pick<DueItem, "key" | "cadenceType">):
 }
 
 describe("evaluateDue", () => {
+  it("hides a retired step without dropping it from old snapshots that still say active", () => {
+    const result = evaluateDue(item({ key: "garbage", cadenceType: "check_decide", status: "retired" }), null, today);
+    expect(result.show).toBe(false);
+  });
+
   it("shows every visit", () => {
     const result = evaluateDue(item({ key: "gloves", cadenceType: "every_visit" }), null, today);
     expect(result.show).toBe(true);

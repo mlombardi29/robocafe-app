@@ -30,7 +30,7 @@ import { ChargesPage } from "./screens/Charges";
 import { CoveragePage } from "./screens/Coverage";
 import { PayHome, PayRatesPage, PayrollPage } from "./screens/Payroll";
 import { HomePage } from "./screens/Home";
-import { SchedulePage } from "./screens/Schedule";
+import { SchedulePage, WeeklySchedulePage } from "./screens/Schedule";
 import { ServicePage } from "./screens/Service";
 import { SetPinPage } from "./screens/SetPin";
 import { SignInPage } from "./screens/SignIn";
@@ -91,6 +91,7 @@ export function App() {
                 <Route path="/admin/corrections" element={<AdminOnly><CorrectionsPage /></AdminOnly>} />
                 <Route path="/admin/trainees" element={<AdminOnly><TraineesPage /></AdminOnly>} />
                 <Route path="/admin/shows" element={<AdminOnly><ShowsPage /></AdminOnly>} />
+                <Route path="/admin/schedule" element={<AdminOnly><WeeklySchedulePage /></AdminOnly>} />
                 <Route path="/admin/coverage" element={<AdminOnly><CoveragePage /></AdminOnly>} />
                 <Route path="/admin/charges" element={<AdminOnly><ChargesPage /></AdminOnly>} />
                 <Route path="/admin/checklist" element={<AdminOnly><ChecklistPage /></AdminOnly>} />

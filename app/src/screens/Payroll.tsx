@@ -9,8 +9,8 @@ import { amountForWorkedShift, hourlyRateForWorkedShift, isCoveredShift, money, 
 import { ChargesPage } from "./Charges";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
-import { durationLabel, durationMinutes, rangeBounds } from "../lib/timeRange";
-import { buildPayPeriod, currentPayPeriod, inPayPeriod, pastPayPeriods, sumMoney, type PayPeriodDetail, type PayWindow, type PeriodTrip } from "../lib/payPeriod";
+import { durationLabel, durationMinutes } from "../lib/timeRange";
+import { buildPayPeriod, currentPayPeriod, finishedPayPeriod, inPayPeriod, lastCompletedPayPeriod, pastPayPeriods, shiftPayPeriod, sumMoney, type PayPeriodDetail, type PayWindow, type PeriodTrip } from "../lib/payPeriod";
 import { tripKindLabel, tripSitesLabel } from "../lib/trips";
 import { LogTripCard } from "./LogTrip";
 import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
@@ -23,6 +23,7 @@ type Shift = {
   service_date: string;
   start_at: string | null;
   end_at: string | null;
+  notes: string | null;
   is_sandbox: boolean;
   sites: { short_name: string } | { short_name: string }[] | null;
 };
@@ -103,6 +104,15 @@ type PayRow = {
   payment_lines?: { session_id: string }[] | null;
 };
 
+function sampleNote(note: string | null | undefined): boolean {
+  return Boolean(note?.startsWith("SAMPLE"));
+}
+
+function SampleMark({ note }: { note?: string | null }) {
+  if (!sampleNote(note)) return null;
+  return <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-orange-900">Sample</span>;
+}
+
 function one<T>(value: T | T[] | null): T | null {
   if (!value) return null;
   return Array.isArray(value) ? value[0] ?? null : value;
@@ -113,7 +123,10 @@ export function PayrollPage() {
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
   const queryClient = useQueryClient();
   const today = torontoNow().today;
-  const week = rangeBounds("past-week", today);
+  const latest = lastCompletedPayPeriod(today);
+  const [weekFrom, setWeekFrom] = useState(latest.from);
+  const [jump, setJump] = useState(latest.from);
+  const week = currentPayPeriod(weekFrom);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [picked, setPicked] = useState<Record<string, boolean>>({});
@@ -132,7 +145,7 @@ export function PayrollPage() {
     queryFn: async () => {
       const { data, error: queryError } = await supabase
         .from("service_sessions")
-        .select("id, person_id, site_id, service_date, start_at, end_at, is_sandbox, sites(short_name)")
+        .select("id, person_id, site_id, service_date, start_at, end_at, notes, is_sandbox, sites(short_name)")
         .eq("status", "completed")
         .gte("service_date", week.from)
         .lte("service_date", week.to);
@@ -294,12 +307,52 @@ export function PayrollPage() {
     await queryClient.invalidateQueries({ queryKey: ["pay-charges"] });
   }
 
+  function showWeek(next: PayWindow) {
+    setWeekFrom(next.from);
+    setJump(next.from);
+    setPicked({});
+    setError("");
+  }
+
   return (
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
-      <Title sub={`${week.from} to ${week.to}. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.`}>
+      <Title sub="Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.">
         {practice ? "Practice pay" : "Payroll"}
       </Title>
+      <div className="mb-4 flex items-center gap-2">
+        <Button tone="quiet" className="min-h-12 px-3" aria-label="Previous week" onClick={() => showWeek(shiftPayPeriod(week, -1))}>
+          ←
+        </Button>
+        <div className="min-w-0 flex-1 text-center">
+          <p className="font-semibold">{formatVisitDay(week.from)} – {formatVisitDay(week.to)}</p>
+          <input
+            className={`${inputClass} mt-2`}
+            type="date"
+            aria-label="Jump to a finished week"
+            value={jump}
+            max={latest.to}
+            onChange={(event) => {
+              const next = finishedPayPeriod(event.target.value, today);
+              setJump(event.target.value);
+              if (!next) {
+                setError("Pick a finished Monday–Sunday week.");
+                return;
+              }
+              showWeek(next);
+            }}
+          />
+        </div>
+        <Button
+          tone="quiet"
+          className="min-h-12 px-3"
+          aria-label="Next week"
+          disabled={week.from >= latest.from}
+          onClick={() => showWeek(shiftPayPeriod(week, 1))}
+        >
+          →
+        </Button>
+      </div>
       <Link to="/admin/payroll/rates" className="mb-4 inline-block font-semibold text-[var(--accent)]">Pay rates</Link>
       <Field label="Date paid">
         <input className={inputClass} type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
@@ -351,7 +404,7 @@ export function PayrollPage() {
                 const covered = isCoveredShift(claims.data ?? [], shift.site_id, shift.service_date, shift.person_id);
                 return (
                   <div key={shift.id} className="mt-3">
-                    <p className="font-medium">{formatVisitDay(shift.service_date)} · {site?.short_name ?? "Visit"}</p>
+                    <p className="font-medium">{formatVisitDay(shift.service_date)} · {site?.short_name ?? "Visit"}<SampleMark note={shift.notes} /></p>
                     <p className="text-sm text-stone-600">
                       {formatClockRange(shift.start_at, shift.end_at)} · {minutes ?? "?"} min
                       {rate == null ? " · No rate for this day" : ` · ${money(rate)}/hr · ${amount == null ? "No amount" : money(amount)}`}
@@ -380,6 +433,7 @@ export function PayrollPage() {
                   <p className="font-medium">
                     {formatVisitDay(trip.date)} · {tripKindLabel(trip.kind)}
                     {trip.sites.length ? ` · ${tripSitesLabel(trip.sites)}` : ""}
+                    <SampleMark note={trip.note} />
                   </p>
                   <p className="text-sm text-stone-600">
                     {trip.amount == null ? "" : money(trip.amount)}
@@ -404,7 +458,7 @@ export function PayrollPage() {
               {period.reimbursements.length === 0 ? <p className="text-sm text-stone-600">No reimbursements</p> : null}
               {period.reimbursements.map((row) => (
                 <div key={`${row.date}-${row.note}-${row.amount}`} className="mt-3">
-                  <p className="font-medium">{row.note}</p>
+                  <p className="font-medium">{row.note}<SampleMark note={row.note} /></p>
                   <p className="text-sm text-stone-600">
                     {formatVisitDay(row.date)}
                     {row.amount == null ? "" : ` · ${money(row.amount)}`}
@@ -548,7 +602,7 @@ function TechPayList() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("service_sessions")
-        .select("id, service_date, start_at, end_at, site_id, sites(short_name)")
+        .select("id, service_date, start_at, end_at, notes, site_id, sites(short_name)")
         .eq("person_id", profile!.id)
         .eq("status", "completed")
         .order("service_date", { ascending: false });
@@ -605,6 +659,7 @@ function TechPayList() {
       site: site?.short_name ?? "Visit",
       minutes,
       amount: amountForWorkedShift({ workerRates, minutes, day: row.service_date as string }),
+      sample: sampleNote((row as { notes?: string | null }).notes),
     };
   });
   const tripRows = (trips.data ?? []).map(asPeriodTrip);
@@ -703,7 +758,7 @@ export function PayPeriodDetailView({
           total={detail.shiftsTotal}
           rows={detail.shifts.map((shift) => ({
             key: `${shift.date}-${shift.site}-${shift.minutes}`,
-            title: `${formatVisitDay(shift.date)} · ${shift.site}`,
+            title: `${formatVisitDay(shift.date)} · ${shift.site}${shift.sample ? " · SAMPLE" : ""}`,
             detail: `${durationLabel(shift.minutes)}${shift.amount == null ? "" : ` · ${money(shift.amount)}`}`,
           }))}
         />

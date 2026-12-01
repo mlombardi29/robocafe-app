@@ -1173,7 +1173,7 @@ async function main() {
   assert(afterTitle.rows[0].title === beforeTitle, "a template edit changed an open visit snapshot");
 
   // Trip pay is applied after the earlier checks. 0017 sets UofT hours, which those checks still expect to be unset.
-  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql"]) {
+  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql"]) {
     await db.exec(readFileSync(resolve(root, "supabase/migrations", file), "utf8"));
   }
 
@@ -1411,6 +1411,42 @@ async function main() {
   `);
   assert(tripPriv.rows[0].anon_can !== true, "anon can call log_trip");
   assert(tripPriv.rows[0].auth_can === true, "a signed-in person cannot call log_trip");
+
+  const wording = await db.query<{ key: string; code: string; title: string; status: string; blocks: boolean; details: string | null }>(`
+    select i.key, m.code, i.title, i.status, i.blocks_clean_start as blocks, i.details
+    from public.checklist_items i
+    join public.checklist_sections s on s.id = i.section_id
+    join public.checklist_templates t on t.id = s.template_id
+    join public.models m on m.id = t.model_id
+    where (m.code = 's35' and i.key in ('empty_pucks', 'garbage', 'arm_calibration'))
+       or (m.code = 's22' and i.key in ('garbage', 'test_drink'))
+  `);
+  const wordingRow = (code: string, key: string) => wording.rows.find((item) => item.code === code && item.key === key);
+  assert(
+    wordingRow("s35", "empty_pucks")?.title === "Empty puck drawer, if needed" && wordingRow("s35", "empty_pucks")?.blocks === false,
+    "Sinai puck step was not renamed",
+  );
+  assert(wordingRow("s22", "garbage")?.status === "retired", "UofT garbage step was not retired");
+  assert(wordingRow("s35", "garbage")?.status === "active", "Sinai garbage step was retired");
+  assert(String(wordingRow("s35", "arm_calibration")?.details ?? "").includes("On the pick-up tablet, go to Robot API."), "Sinai calibration step 1 was not updated");
+  const testDrink = String(wordingRow("s22", "test_drink")?.details ?? "");
+  assert(testDrink.includes("The drink must include milk.") && !testDrink.includes("App-credit"), "UofT test drink was not updated");
+  const roster = await asUser<{ n: number }>(ADMIN, "select count(*)::int as n from public.weekly_roster()");
+  assert(roster.rows[0].n === 7, "weekly roster did not return seven days");
+  await asUser(ADMIN, `update public.weekly_assignments set person_id = '${ADMIN}' where weekday = 1`);
+  await asUser(TECH, "update public.weekly_assignments set person_id = null where weekday = 1");
+  const kept = await db.query<{ person_id: string | null }>("select person_id from public.weekly_assignments where weekday = 1");
+  assert(kept.rows[0].person_id === ADMIN, "a tech edited the weekly schedule");
+  let anonRoster = false;
+  try {
+    await db.transaction(async (tx) => {
+      await tx.exec("set local role anon");
+      await tx.query("select * from public.weekly_roster()");
+    });
+  } catch {
+    anonRoster = true;
+  }
+  assert(anonRoster, "anon can read the weekly roster");
 
   console.log("RLS checks passed");
   await db.close();

@@ -37,6 +37,7 @@ const sections: { title: string; links: [string, string][] }[] = [
     title: "Scheduling",
     links: [
       ["/admin/shows", "RBC show days"],
+      ["/admin/schedule", "Weekly schedule"],
       ["/admin/coverage", "Coverage requests"],
       ["/admin/corrections", "Time corrections"],
       ["/admin/duplicates", "Duplicate visits"],
@@ -45,7 +46,7 @@ const sections: { title: string; links: [string, string][] }[] = [
   {
     title: "Payroll",
     links: [
-      ["/admin/payroll", "Last week's pay"],
+      ["/admin/payroll", "Payroll"],
       ["/admin/charges", "Labour & reimbursements"],
     ],
   },
@@ -670,6 +671,7 @@ export function ChecklistPage() {
             <select className={inputClass} defaultValue={item.status} onChange={(event) => void saveItem({ status: event.target.value })}>
               <option value="active">active</option>
               <option value="pending_validation">pending_validation</option>
+              <option value="retired">retired</option>
             </select>
           </Field>
           {item.cadence_type === "below_threshold" ? (
@@ -700,7 +702,7 @@ export function ChecklistPage() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {groupChecklist(items.data ?? [], sites.data ?? []).map((group) => (
+          {groupChecklist((items.data ?? []).filter((row) => row.status !== "retired"), sites.data ?? []).map((group) => (
             <section key={group.heading}>
               <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-500">{group.heading}</h2>
               <div className="grid gap-2">
@@ -723,6 +725,7 @@ type EditorItem = {
   id: string;
   title: string;
   key: string;
+  status?: string;
   checklist_sections:
     | { checklist_templates: { models: { code: string; name: string } | { code: string; name: string }[] | null } | { models: { code: string; name: string } | { code: string; name: string }[] | null }[] | null }
     | { checklist_templates: { models: { code: string; name: string } | { code: string; name: string }[] | null } | { models: { code: string; name: string } | { code: string; name: string }[] | null }[] | null }[]

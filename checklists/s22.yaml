@@ -61,12 +61,12 @@ sections:
         title: Syrup cleaning and top-ups
         cadence: every_visit
         required: true
-        details: "1. Open the syrup drawer.\n2. Press Clean.\n3. Follow the prompts on the syrup containers.\n4. At the final tube refill, when syrup is visible from all spouts, press OK so it does not keep pouring.\n5. Wipe the bottles with hot water.\n6. Push the nozzles at the end of the tubes fully down so they reach deep into the liquid, not just the surface.\n7. Caps tight on top.\n8. Run a pipe cleaner through the syrup nozzles so they don't clog.\n\nAdditional info\nAt UofT (2.2), move the cup holder out of the way. At Sinai (3.5) and RBC (S5), park the robotic arm out of the way."
+        details: "1. Open the syrup drawer.\n2. Press Clean.\n3. Follow the prompts on the syrup screen.\n4. Use scalding hot water for cleaning.\n5. At the final tube refill, when syrup is visible from all spouts, press OK so it does not keep pouring.\n6. Wipe the bottles with hot water.\n7. Push the nozzles at the end of the tubes fully down so they reach deep into the liquid, not just the surface.\n8. Caps tight on top.\n9. Run a pipe cleaner through the syrup nozzles so they don't clog.\n\nAdditional info\nAt UofT (2.2), move the cup holder out of the way. At Sinai (3.5) and RBC (S5), park the robotic arm out of the way."
       - key: powder_clean
         title: Clean the powder nozzles
         cadence: every_visit
         required: true
-        details: "1. Lay a damp paper towel under the dispenser first to catch fallout.\n2. Turn the nozzles upward and take out the funnels.\n3. Check for powder buildup or residue. If there is residue, deep clean it, and it must be completely dry before you put it back. Wetness causes more buildup.\n4. Vacuum any loose powder with the handheld vacuum.\n5. Turn all three powder spouts back to down-facing, or powder drinks come out as plain hot water.\n\nAdditional info\nPowdered matcha is not in use right now — do not spend time servicing an unused matcha container. Do not delete history for past matcha rows."
+        details: "1. Lay a damp paper towel under the dispenser first to catch fallout.\n2. Turn the nozzles upward and take out the funnels.\n3. Check for powder buildup or residue. If there is residue, deep clean it, and it must be completely dry before you put it back. Wetness causes more buildup.\n4. Vacuum any loose powder with the handheld vacuum.\n5. Turn all three powder spouts back to down-facing, or powder drinks come out as plain hot water.\n\nAdditional info\nPowdered matcha is not in use right now — do not spend time servicing an unused matcha container."
       - key: powder_fill
         title: Powders
         cadence: below_threshold
@@ -77,11 +77,6 @@ sections:
         cadence: below_threshold
         required: true
         details: "Gently twist stuck 16 oz cold cups apart before loading, then seat them lightly in the cup holder. Otherwise they jam at the top and won't dispense."
-      - key: garbage
-        title: Cup and drink garbage
-        cadence: check_decide
-        required: true
-        details: "Quick look. Empty it only if it is worth it."
       - key: glass
         title: Glass and surfaces
         cadence: every_visit
@@ -100,11 +95,12 @@ sections:
         title: Exit maintenance mode
         cadence: every_visit
         required: true
+        details: "Press the logo 5x."
       - key: test_drink
         title: Test drink
         cadence: every_visit
         required: true
-        details: "Order a milk-based test drink (like a latte) so the frother runs its self-rinse. Check it comes out correctly.\n\nAdditional info\nThe drink must include milk. App-credit payment policy is not newly required by this update."
+        details: "Order a milk-based test drink (like a latte) so the frother runs its self-rinse. Check it comes out correctly. The drink must include milk."
 
   - phase: rare
     title: Less often
@@ -113,6 +109,7 @@ sections:
         title: Deep clean milk nozzles
         cadence: biweekly
         required: true
+        details: "Use a toothbrush on the bottom nozzles to clear build-up."
       - key: deep_clean_fridges
         title: Deep clean fridges
         cadence: monthly

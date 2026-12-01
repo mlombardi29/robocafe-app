@@ -14,7 +14,7 @@ Human-readable servicing steps for each kiosk model. Edit `checklists/*.yaml` fi
 |---|---|
 | Wording techs follow | `checklists/s35.yaml`, `checklists/s22.yaml`, `checklists/s5.yaml` |
 | Greenfield seed SQL | `npm run gen:seed` → `supabase/migrations/0003_seed_content.sql` and `0004_sandbox.sql` (do **not** re-apply rewritten `0003` on a database that already ran it) |
-| Current live template + thresholds candidate | `supabase/migrations/0016_servicing_ops_facts.sql` (on DB through 0010; does not rewrite visit snapshots) |
+| Current wording on an existing database | `supabase/migrations/0022_checklist_wording.sql` (after 0016; does not rewrite visit snapshots). `0016_servicing_ops_facts.sql` remains the prior template update. |
 | Frozen historical 0015 | `supabase/migrations/0015_servicing_feedback.sql` (immutable; superseded for new apply by 0016) |
 
 ## Held separately

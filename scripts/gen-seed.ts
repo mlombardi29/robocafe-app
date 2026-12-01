@@ -18,7 +18,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const EN = "\u2013";
 
 const ARM_SENSOR_SINAI =
-  "1. In the Robot API, move the arm to single hot cup. Look at the arm sensor light.\n2. Move the arm to single cold cup. Look at the light again.\n3. Both times it should be solid green. If it is, you are done.\n4. If not, very gently wipe the shiny reflective surface only, then check again.\n\nAdditional info\nMount Sinai only. Even a tiny bump can knock the sensor out of line. Wipe softly. Note it if cleaning was needed. This is not the robot arm weight / Auto Calibrate check.";
+  "1. In the Robot API, move the arm to single hot cup. Look at the light on the sensor on the side of the robot arm, near the wrist of the claw.\n2. Move the arm to single cold cup. Look at that same light again.\n3. Both times, the light on the sensor on the side of the robot arm, near the wrist of the claw, should be solid green. If it is, you are done.\n4. If not, very gently wipe the shiny reflective surface only, then check again.\n\nAdditional info\nMount Sinai only. Even a tiny bump can knock the sensor out of line. Wipe softly. Note it if cleaning was needed. This is not the robot arm weight / Auto Calibrate check.";
 
 const ARM_SENSOR_RBC =
   "This arm sensor solid-green check is for Mount Sinai only. At RBC, mark Not needed.\n\nAdditional info\nDo not invent Sinai sensor criteria at RBC. Robot arm weight / Auto Calibrate remains the weekly weight check on this model.";

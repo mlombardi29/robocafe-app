@@ -11,7 +11,7 @@ export type DueItem = {
   key: string;
   cadenceType: CadenceType;
   cadenceDays: number | null;
-  status: "active" | "pending_validation";
+  status: "active" | "pending_validation" | "retired";
   thresholdValue: number | null;
   thresholdUnit: string | null;
 };
@@ -79,6 +79,9 @@ function periodDays(item: DueItem): number | null {
 
 export function evaluateDue(item: DueItem, lastDoneAt: string | null, today: string): DueResult {
   const since = daysBetween(lastDoneAt, today);
+  if (item.status === "retired") {
+    return { show: false, due: false, overdue: false, detail: null, placeholder: null, daysSince: since };
+  }
   const placeholder = item.status === "pending_validation" ? ARM_SENSOR_PLACEHOLDER : null;
 
   if (item.key === "milk_bag" || item.cadenceType === "every_n_days") {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayPeriod, currentPayPeriod, pastPayPeriods, previousPayPeriod } from "./payPeriod";
+import { buildPayPeriod, currentPayPeriod, finishedPayPeriod, lastCompletedPayPeriod, pastPayPeriods, previousPayPeriod, shiftPayPeriod } from "./payPeriod";
 import { rangeBounds } from "./timeRange";
 
 describe("pay periods", () => {
@@ -64,6 +64,15 @@ describe("pay periods", () => {
     expect(detail.alreadyPaidTotal).toBe(4);
     expect(detail.total).toBe(71.25);
     expect(detail.toPay).toBe(67.25);
+  });
+
+  it("keeps the payroll picker on finished Monday–Sunday weeks", () => {
+    const latest = lastCompletedPayPeriod("2026-12-01");
+    expect(latest).toEqual({ from: "2026-11-23", to: "2026-11-29" });
+    expect(shiftPayPeriod(latest, -1)).toEqual({ from: "2026-11-16", to: "2026-11-22" });
+    expect(finishedPayPeriod("2026-11-18", "2026-12-01")).toEqual({ from: "2026-11-16", to: "2026-11-22" });
+    expect(finishedPayPeriod("2026-12-01", "2026-12-01")).toBeNull();
+    expect(shiftPayPeriod(latest, 1).from > latest.from).toBe(true);
   });
 
   it("lists past periods that have activity, newest first", () => {

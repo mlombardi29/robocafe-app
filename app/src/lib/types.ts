@@ -27,7 +27,7 @@ export type SnapItem = {
   locked_during_clean: boolean;
   blocks_clean_start: boolean;
   sku_id?: string | null;
-  status: "active" | "pending_validation";
+  status: "active" | "pending_validation" | "retired";
   position: number;
   /** Absent on visits started before this rule. False hides Not needed. */
   not_needed_allowed?: boolean;
