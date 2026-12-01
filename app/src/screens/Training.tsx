@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { trainingContent } from "../content/trainingContent";
 import { inPractice } from "../lib/access";
+import { ModeSwitch } from "../modeSwitch";
 import { supabase } from "../lib/supabase";
 import { Button, Card, ErrorText, Screen, Title } from "../ui";
 
@@ -20,17 +21,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function TrainingHome() {
   const { profile } = useAuth();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
-  async function togglePractice() {
-    if (!profile || profile.role === "trainee") return;
-    const next = profile.mode === "practice" ? "live" : "practice";
-    const { error } = await supabase.rpc("set_mode", { p_mode: next });
-    if (error) return;
-    await queryClient.invalidateQueries();
-    if (next === "practice") navigate("/");
-  }
   const models = useQuery({
     queryKey: ["models"],
     queryFn: async () => {
@@ -52,13 +43,13 @@ export function TrainingHome() {
     <Screen>
       <Title sub="Guides, then a practice visit that never changes live work.">Learn</Title>
       <Card className="mb-5">
-        <h2 className="text-lg font-semibold">Practice</h2>
+        <h2 className="text-lg font-semibold">Practice or live</h2>
         <p className="mt-1 text-sm text-stone-600">
           {profile?.role === "trainee" ? "Trainees stay in practice." : "Practice visits stay separate from live visits."}
         </p>
-        <Button className="mt-3 w-full" tone={practice ? "primary" : "quiet"} disabled={profile?.role === "trainee"} onClick={() => void togglePractice()}>
-          {practice ? "Exit practice" : "Start a practice visit"}
-        </Button>
+        <div className="mt-3">
+          <ModeSwitch />
+        </div>
         {practice ? (
           <Link to="/" className="mt-3 flex min-h-12 items-center justify-center text-base font-semibold text-[var(--accent)]">
             Go to today's practice visits

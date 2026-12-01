@@ -2,7 +2,7 @@
 
 export function stepCardClass(highlighted = false, overdue = false): string {
   const ring = highlighted ? "ring-2 ring-amber-500 ring-offset-2" : overdue ? "ring-red-300" : "ring-black/5";
-  return `scroll-mt-4 scroll-mb-40 rounded-2xl bg-white px-3 py-2.5 shadow-sm outline-none ring-1 ${ring}`;
+  return `scroll-mt-4 scroll-mb-40 rounded-2xl border-l-4 border-l-[var(--accent)] bg-white px-3 py-2.5 shadow-sm outline-none ring-1 ${ring}`;
 }
 
 /** Closed by default. Two lines when opened, not a tall empty box. */

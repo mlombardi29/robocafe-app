@@ -128,7 +128,7 @@ export function SettingsPage() {
   return (
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
-      <Title sub="Safe settings only. Soft lunch windows never block a visit.">Settings</Title>
+      <Title sub="Safe settings only. Soft lunch windows never block a visit.">Hours & config</Title>
       {message ? <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p> : null}
       <ErrorText>{error}</ErrorText>
 

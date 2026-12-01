@@ -184,7 +184,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
     });
     const locked = chargeEditLockedLabel(access.reason);
     return (
-      <div key={row.id} className="rounded-2xl bg-stone-50 px-3 py-3">
+      <div key={row.id} className="rounded-2xl border-l-4 border-l-[var(--accent)] bg-stone-50 px-3 py-3">
         <p className="font-semibold">{money(row.amount)} · {personName(row.person_id)}</p>
         <p className="text-sm text-stone-600">
           {row.note || "No note"}

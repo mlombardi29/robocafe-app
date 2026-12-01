@@ -318,7 +318,7 @@ export function PayrollPage() {
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
       <Title sub="Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.">
-        {practice ? "Practice pay" : "Payroll"}
+        Weekly pay review
       </Title>
       <div className="mb-4 flex items-center gap-2">
         <Button tone="quiet" className="min-h-12 px-3" aria-label="Previous week" onClick={() => showWeek(shiftPayPeriod(week, -1))}>
@@ -540,7 +540,7 @@ export function PayRatesPage() {
   const rows = (rates.data ?? []).filter((row) => row.is_sandbox === practice);
   return (
     <Screen>
-      <Link to="/admin/payroll" className="text-sm font-semibold text-[var(--accent)]">Payroll</Link>
+      <Link to="/admin/payroll" className="text-sm font-semibold text-[var(--accent)]">Weekly pay review</Link>
       <Title sub={practice ? "Practice rates stay off live pay." : "The rate used is the latest one dated on or before the shift."}>Pay rates</Title>
       <Field label="Person">
         <select className={inputClass} value={personId} onChange={(event) => setPersonId(event.target.value)}>

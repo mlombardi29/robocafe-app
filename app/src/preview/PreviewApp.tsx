@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
-import { AddPersonPage } from "../screens/Admin";
+import { AdminMenuList, AddPersonPage } from "../screens/Admin";
 import type { SiteRow } from "../lib/types";
 import { composeButtonClass } from "../lib/buttonStyles";
 import { CLOCK_OUT_SAVED, SUCCESS_TOAST_MS, successToast, visibleEndNotice, type EndNotice } from "../lib/serviceFlow";
@@ -13,6 +13,7 @@ import { PayPeriodDetailView } from "../screens/Payroll";
 import { LowOutListView, ReorderBanner, StockGlanceView, WarehouseListView } from "../screens/stockViews";
 import { toWarehouseRow } from "../lib/stockGlance";
 import { PreviewTabs } from "../navIcons";
+import { ModeSwitchView } from "../modeSwitch";
 import { Button, Card, CheckItem, Field, FreshPracticeDialog, MilkStepCard, PinPad, PracticeBanner, Screen, Title, inputClass } from "../ui";
 
 const sites: SiteRow[] = [
@@ -48,7 +49,8 @@ const sites: SiteRow[] = [
 export default function PreviewApp() {
   const { screen = "login" } = useParams();
   useEffect(() => {
-    document.documentElement.dataset.mode = screen === "checklist" || screen === "checklist-open" || screen === "training" ? "practice" : "live";
+    const practice = screen === "checklist" || screen === "checklist-open" || screen === "training" || screen.endsWith("-practice") || screen === "switch";
+    document.documentElement.dataset.mode = practice ? "practice" : "live";
   }, [screen]);
 
   if (screen === "login") {
@@ -97,6 +99,12 @@ export default function PreviewApp() {
   if (screen === "learn") return <LearnLook />;
   if (screen === "pay") return <PayLook />;
   if (screen === "payroll") return <PayrollLook />;
+  if (screen === "admin-live") return <AdminLook mode="live" />;
+  if (screen === "admin-open") return <AdminLook mode="live" startOpen="People" />;
+  if (screen === "admin-practice") return <AdminLook mode="practice" />;
+  if (screen === "home-practice") return <HomePracticeLook />;
+  if (screen === "payroll-practice") return <PayrollPracticeLook />;
+  if (screen === "switch") return <SwitchLook />;
   if (screen === "charges") return <ChargeLook />;
 
   if (screen === "training") {
@@ -354,6 +362,128 @@ function ChecklistPreview({ showOpen }: { showOpen: boolean }) {
   );
 }
 
+function PreviewChrome({
+  mode,
+  tab,
+  admin = false,
+  children,
+}: {
+  mode: "live" | "practice";
+  tab: string;
+  admin?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <div className="mx-auto w-full max-w-[480px] px-4 pt-3">
+        <PracticeBanner show={mode === "practice"} />
+        <ModeSwitchView mode={mode} onChoose={() => undefined} />
+      </div>
+      {children}
+      <PreviewTabs active={tab} admin={admin} />
+    </>
+  );
+}
+
+function AdminLook({ mode, startOpen = "" }: { mode: "live" | "practice"; startOpen?: string }) {
+  return (
+    <PreviewChrome mode={mode} tab="Today" admin>
+      <Screen>
+        <Title sub="Nothing waiting">Admin</Title>
+        <AdminMenuList startOpen={startOpen} />
+      </Screen>
+    </PreviewChrome>
+  );
+}
+
+function HomePracticeLook() {
+  return (
+    <PreviewChrome mode="practice" tab="Today">
+      <TodayView
+        dateLabel="Tue, Dec 1"
+        outstanding={[
+          { siteId: "ps", shortName: "PRACTICE Sinai", name: "Mount Sinai Hospital", action: "Start visit", detail: "Due today" },
+          { siteId: "pu", shortName: "PRACTICE UofT", name: "UofT Sidney Smith", action: "Start visit", detail: "Due today" },
+        ]}
+        doneToday={[]}
+        stockFlags={0}
+        coverageOpen={0}
+        nextShifts={[]}
+        showNext={false}
+      />
+    </PreviewChrome>
+  );
+}
+
+function PayrollPracticeLook() {
+  return (
+    <PreviewChrome mode="practice" tab="Pay" admin>
+      <Screen>
+        <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
+        <Title sub="Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.">
+          Weekly pay review
+        </Title>
+        <div className="mb-4 flex items-center gap-2">
+          <Button tone="quiet" className="min-h-12 px-3" aria-label="Previous week">←</Button>
+          <div className="min-w-0 flex-1 text-center">
+            <p className="font-semibold">Mon Nov 23 – Sun Nov 29</p>
+            <input className={`${inputClass} mt-2`} type="date" readOnly value="2026-11-23" aria-label="Jump to a finished week" />
+          </div>
+          <Button tone="quiet" className="min-h-12 px-3" aria-label="Next week">→</Button>
+        </div>
+        <div className="grid gap-3">
+          <Card>
+            <p className="text-lg font-semibold">Peter <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-orange-900">Sample</span></p>
+            <h3 className="mt-3 font-semibold">Shifts</h3>
+            <p className="mt-3 font-medium">Mon Nov 23 · PRACTICE Sinai</p>
+            <p className="text-sm text-stone-600">60 min · $20.00/hr · $20.00 · Scheduled</p>
+            <p className="mt-3 font-medium">Mon Nov 23 · PRACTICE UofT</p>
+            <p className="text-sm text-stone-600">45 min · $20.00/hr · $15.00 · Scheduled</p>
+            <p className="mt-2 font-semibold">Shifts $140.00</p>
+            <h3 className="mt-4 font-semibold">Trips</h3>
+            <p className="mt-3 font-medium">Sat Nov 28 · Milk run · PRACTICE Sinai</p>
+            <p className="text-sm text-stone-600">$10.00 · SAMPLE milk run · Receipt not in yet</p>
+            <p className="mt-2 font-semibold">Trips $10.00</p>
+            <h3 className="mt-4 font-semibold">Reimbursements</h3>
+            <p className="mt-3 font-medium">SAMPLE milk run</p>
+            <p className="text-sm text-stone-600">Sat Nov 28 · $9.98 · Waiting for receipt</p>
+            <p className="mt-2 font-semibold">Reimbursements $0.00</p>
+            <p className="mt-3 text-lg font-semibold">To pay $150.00</p>
+          </Card>
+          <Card>
+            <p className="text-lg font-semibold">Imran <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-orange-900">Sample</span></p>
+            <h3 className="mt-3 font-semibold">Shifts</h3>
+            <p className="mt-2 font-semibold">Shifts $105.00</p>
+            <h3 className="mt-4 font-semibold">Trips</h3>
+            <p className="mt-3 font-medium">Wed Nov 25 · Warehouse pickup</p>
+            <p className="text-sm text-stone-600">$12.00 · SAMPLE warehouse pickup</p>
+            <p className="mt-3 font-medium">Thu Nov 26 · Milk run · PRACTICE Sinai, PRACTICE UofT</p>
+            <p className="text-sm text-stone-600">$10.00 · SAMPLE milk run · Receipt in</p>
+            <p className="mt-2 font-semibold">Trips $22.00</p>
+            <h3 className="mt-4 font-semibold">Reimbursements</h3>
+            <p className="mt-3 font-medium">SAMPLE milk run</p>
+            <p className="text-sm text-stone-600">Thu Nov 26 · $18.47</p>
+            <p className="mt-3 font-medium">SAMPLE reimbursement</p>
+            <p className="text-sm text-stone-600">Thu Nov 26 · $22.50 · All kiosks</p>
+            <p className="mt-2 font-semibold">Reimbursements $40.97</p>
+            <p className="mt-3 text-lg font-semibold">To pay $167.97</p>
+          </Card>
+        </div>
+      </Screen>
+    </PreviewChrome>
+  );
+}
+
+function SwitchLook() {
+  return (
+    <PreviewChrome mode="practice" tab="Today" admin>
+      <Screen>
+        <Title sub="Practice work stays off live visits and live pay.">Practice or live</Title>
+      </Screen>
+    </PreviewChrome>
+  );
+}
+
 function HomeLook({ screen }: { screen: string }) {
   const sinai = { siteId: "sinai", shortName: "Sinai", name: "Mount Sinai Hospital", action: "Start visit", detail: "Due today" };
   const uoft = { siteId: "uoft", shortName: "UofT", name: "UofT Sidney Smith", action: "Continue visit", detail: "Resume this visit." };
@@ -387,7 +517,7 @@ function ScheduleLook() {
         <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">Wed, Nov 18</p>
         <p className="mt-2 flex min-h-12 items-center text-lg font-semibold">UofT</p>
       </div>
-      <h2 className="mb-2 mt-6 text-xl font-semibold">Coverage</h2>
+      <h2 className="mb-2 mt-6 text-xl font-semibold">Coverage requests</h2>
       <Card>
         <h2 className="font-semibold">Request coverage</h2>
         <Field label="Site"><select className={inputClass} defaultValue="sinai"><option value="sinai">Sinai</option></select></Field>
@@ -436,9 +566,9 @@ function LearnLook() {
     <Screen>
       <Title sub="Guides, then a practice visit that never changes live work.">Learn</Title>
       <Card className="mb-5">
-        <h2 className="text-lg font-semibold">Practice</h2>
+        <h2 className="text-lg font-semibold">Practice or live</h2>
         <p className="mt-1 text-sm text-stone-600">Practice visits stay separate from live visits.</p>
-        <Button className="mt-3 w-full" tone="quiet">Start a practice visit</Button>
+        <div className="mt-3"><ModeSwitchView mode="live" onChoose={() => undefined} /></div>
       </Card>
       <h2 className="mb-3 text-xl font-semibold">Guides</h2>
       <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
@@ -475,7 +605,7 @@ function PayrollLook() {
   return (
     <Screen>
       <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
-      <Title sub="Nov 9 to Nov 15. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own.">Payroll</Title>
+      <Title sub="Nov 9 to Nov 15. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own.">Weekly pay review</Title>
       <p className="mb-4 font-semibold text-[var(--accent)]">Pay rates</p>
       <Card>
         <p className="text-lg font-semibold">Kajsa</p>
