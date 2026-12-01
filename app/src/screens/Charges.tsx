@@ -188,7 +188,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         <p className="font-semibold">{money(row.amount)} · {personName(row.person_id)}</p>
         <p className="text-sm text-stone-600">
           {row.note || "No note"}
-          {siteName ? ` · ${siteName}` : ""}
+          {row.trip_log_id ? "" : ` · ${siteName ?? "All kiosks"}`}
         </p>
         <p className="text-xs text-stone-500">
           Logged {formatWhen(row.created_at ?? null)}
@@ -248,7 +248,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
           </Field>
           <Field label="Site (optional)">
             <select className={inputClass} value={edit.siteId} onChange={(event) => setEdit({ ...edit, siteId: event.target.value })}>
-              <option value="">None</option>
+              <option value="">All kiosks</option>
               {modeSites.map((site) => (
                 <option key={site.id} value={site.id}>{site.short_name}</option>
               ))}
@@ -277,7 +277,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         </Field>
         <Field label="Site (optional)">
           <select className={inputClass} value={siteId} onChange={(event) => setSiteId(event.target.value)}>
-            <option value="">None</option>
+            <option value="">All kiosks</option>
             {modeSites.map((site) => (
               <option key={site.id} value={site.id}>{site.short_name}</option>
             ))}

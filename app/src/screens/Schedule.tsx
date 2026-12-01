@@ -1,13 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadShowDays, loadSites } from "../data";
 import { inPractice } from "../lib/access";
 import { torontoNow } from "../lib/dates";
 import { formatPlanDay, upcomingServiceDays, type PlanSite, type ShowDay } from "../lib/homePlan";
-import { Screen, Title } from "../ui";
+import { turnedOff } from "../lib/rpcError";
+import { supabase } from "../lib/supabase";
+import { Button, Card, ErrorText, Screen, Title, inputClass } from "../ui";
 import { CoveragePage } from "./Coverage";
 import { HistoryPage } from "./History";
+
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const DAY_LABEL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+type RosterRow = { weekday: number; person_id: string | null; goes_by: string | null };
 
 export function SchedulePage() {
   const { profile } = useAuth();
@@ -18,6 +26,15 @@ export function SchedulePage() {
     queryKey: ["shows", clock.today],
     enabled: Boolean(profile),
     queryFn: () => loadShowDays(clock.today),
+  });
+  const roster = useQuery({
+    queryKey: ["weekly-roster", profile?.id],
+    enabled: Boolean(profile),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("weekly_roster");
+      if (error) throw error;
+      return (data ?? []) as RosterRow[];
+    },
   });
   const visible = (sites.data ?? []).filter((site) => site.is_sandbox === practice && site.active);
   const planSites: PlanSite[] = visible.map((site) => ({
@@ -35,10 +52,34 @@ export function SchedulePage() {
   const upcoming = upcomingServiceDays(planSites, clock.today, showDays, 14);
   const groups = new Map<string, typeof upcoming>();
   for (const stop of upcoming) groups.set(stop.date, [...(groups.get(stop.date) ?? []), stop]);
+  const byDay = new Map((roster.data ?? []).map((row) => [row.weekday, row.goes_by]));
+  const rosterOff = turnedOff(roster.error as { code?: string; message?: string } | null, "weekly_roster");
 
   return (
     <Screen>
       <Title sub="Your service days, coverage, and past visits.">Schedule</Title>
+      <section className="mb-8">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">Who is on</h2>
+          {profile?.role === "admin" ? (
+            <Link to="/admin/schedule" className="text-sm font-semibold text-[var(--accent)]">Edit</Link>
+          ) : null}
+        </div>
+        {roster.isLoading ? <p className="text-stone-600">Loading…</p> : null}
+        {rosterOff ? <p className="text-stone-600">Weekly schedule is not available yet.</p> : null}
+        {!roster.isLoading && !rosterOff ? (
+          <Card>
+            <ul className="grid gap-2">
+              {DAY_ORDER.map((weekday) => (
+                <li key={weekday} className="flex min-h-10 items-center justify-between gap-3">
+                  <span className="text-stone-600">{DAY_LABEL[weekday]}</span>
+                  <span className="font-semibold">{byDay.get(weekday) || "No one yet"}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
+      </section>
       <section>
         <h2 className="mb-2 text-xl font-semibold">Coming up</h2>
         {sites.isLoading ? <p className="text-stone-600">Loading…</p> : null}
@@ -74,6 +115,86 @@ export function SchedulePage() {
         <HistoryPage bare />
         <Link to="/time" className="mt-3 inline-block text-base font-semibold text-[var(--accent)]">Hours and corrections</Link>
       </div>
+    </Screen>
+  );
+}
+
+export function WeeklySchedulePage() {
+  const queryClient = useQueryClient();
+  const [picks, setPicks] = useState<Record<number, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const people = useQuery({
+    queryKey: ["weekly-people"],
+    queryFn: async () => {
+      const { data, error: queryError } = await supabase.from("people").select("id, goes_by").eq("active", true).order("goes_by");
+      if (queryError) throw new Error(queryError.message);
+      return (data ?? []) as { id: string; goes_by: string }[];
+    },
+  });
+  const days = useQuery({
+    queryKey: ["weekly-assignments"],
+    queryFn: async () => {
+      const { data, error: queryError } = await supabase.from("weekly_assignments").select("weekday, person_id").order("weekday");
+      if (queryError) throw new Error(queryError.message);
+      return (data ?? []) as { weekday: number; person_id: string | null }[];
+    },
+  });
+
+  useEffect(() => {
+    if (!days.data) return;
+    const next: Record<number, string> = {};
+    for (const row of days.data) next[row.weekday] = row.person_id ?? "";
+    setPicks(next);
+  }, [days.data]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    for (const weekday of DAY_ORDER) {
+      const { error: saveError } = await supabase.from("weekly_assignments").upsert(
+        { weekday, person_id: picks[weekday] || null },
+        { onConflict: "weekday" },
+      );
+      if (saveError) {
+        setBusy(false);
+        setError(saveError.message);
+        return;
+      }
+    }
+    setBusy(false);
+    await queryClient.invalidateQueries({ queryKey: ["weekly-roster"] });
+    await queryClient.invalidateQueries({ queryKey: ["weekly-assignments"] });
+  }
+
+  return (
+    <Screen>
+      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <Title sub="The same person each week. Coverage is a one-day change and stays on its own page.">Weekly schedule</Title>
+      {days.isLoading ? <p className="text-stone-600">Loading…</p> : null}
+      <Card>
+        <div className="grid gap-3">
+          {DAY_ORDER.map((weekday) => (
+            <label key={weekday} className="block">
+              <span className="mb-1 block text-sm font-medium text-stone-600">{DAY_LABEL[weekday]}</span>
+              <select
+                className={inputClass}
+                value={picks[weekday] ?? ""}
+                onChange={(event) => setPicks((current) => ({ ...current, [weekday]: event.target.value }))}
+              >
+                <option value="">No one yet</option>
+                {(people.data ?? []).map((person) => (
+                  <option key={person.id} value={person.id}>{person.goes_by}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        <Button className="mt-4 w-full" disabled={busy || days.isLoading} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save schedule"}
+        </Button>
+      </Card>
+      <ErrorText>{error || (days.error instanceof Error ? days.error.message : "")}</ErrorText>
     </Screen>
   );
 }

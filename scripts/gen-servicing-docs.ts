@@ -105,8 +105,11 @@ function renderModel(model: ModelFile): string {
   lines.push("");
   lines.push("Source of truth: `checklists/" + model.code + ".yaml`. This page is generated for reading on GitHub.");
   lines.push(
-    "Template text + runtime thresholds for databases that already have seed history are updated by `supabase/migrations/0016_servicing_ops_facts.sql` (apply only when approved; does not rewrite open or offline visit snapshots). Frozen `0015_servicing_feedback.sql` stays historical provenance.",
+    "Template text for databases that already have seed history is updated by `supabase/migrations/0022_checklist_wording.sql` (after `0016`; does not rewrite visit snapshots). Frozen `0015_servicing_feedback.sql` stays historical provenance.",
   );
+  if (model.code === "s22") {
+    lines.push("UofT cup-and-drink garbage is retired in the database (the row is kept so past visits stay intact) and is omitted from this page.");
+  }
   lines.push("");
   lines.push("## Read this first");
   lines.push("");
@@ -178,7 +181,7 @@ ${models
 |---|---|
 | Wording techs follow | \`checklists/s35.yaml\`, \`checklists/s22.yaml\`, \`checklists/s5.yaml\` |
 | Greenfield seed SQL | \`npm run gen:seed\` → \`supabase/migrations/0003_seed_content.sql\` and \`0004_sandbox.sql\` (do **not** re-apply rewritten \`0003\` on a database that already ran it) |
-| Current live template + thresholds candidate | \`supabase/migrations/0016_servicing_ops_facts.sql\` (on DB through 0010; does not rewrite visit snapshots) |
+| Current wording on an existing database | \`supabase/migrations/0022_checklist_wording.sql\` (after 0016; does not rewrite visit snapshots). \`0016_servicing_ops_facts.sql\` remains the prior template update. |
 | Frozen historical 0015 | \`supabase/migrations/0015_servicing_feedback.sql\` (immutable; superseded for new apply by 0016) |
 
 ## Held separately

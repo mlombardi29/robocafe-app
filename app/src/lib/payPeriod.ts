@@ -1,3 +1,4 @@
+import { addDays } from "./due";
 import { rangeBounds } from "./timeRange";
 
 export type PayWindow = { from: string; to: string };
@@ -7,6 +8,8 @@ export type PeriodShift = {
   site: string;
   minutes: number | null;
   amount: number | null;
+  /** Practice sample rows. Shown beside the shift; not used in the total. */
+  sample?: boolean;
 };
 
 export type PeriodTrip = {
@@ -55,6 +58,25 @@ export function currentPayPeriod(day: string): PayWindow {
 
 export function previousPayPeriod(period: PayWindow): PayWindow {
   return rangeBounds("past-week", period.from);
+}
+
+/** Last Monday–Sunday week that has already finished. The payroll default. */
+export function lastCompletedPayPeriod(today: string): PayWindow {
+  return rangeBounds("past-week", today);
+}
+
+/** Move a Monday–Sunday period by whole weeks. */
+export function shiftPayPeriod(period: PayWindow, weeks: number): PayWindow {
+  return currentPayPeriod(addDays(period.from, weeks * 7));
+}
+
+/** Monday–Sunday week containing `day`, when that week is already finished. */
+export function finishedPayPeriod(day: string, today: string): PayWindow | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const week = currentPayPeriod(day);
+  const latest = lastCompletedPayPeriod(today);
+  if (week.from > latest.from) return null;
+  return week;
 }
 
 export function inPayPeriod(date: string, period: PayWindow): boolean {
