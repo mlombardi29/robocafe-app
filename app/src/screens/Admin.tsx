@@ -15,7 +15,6 @@ import { turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
 import type { Role, SiteRow } from "../lib/types";
 import { CorrectionGlanceView } from "./CorrectionGlance";
-import { ModeSwitch } from "../modeSwitch";
 import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { useReorderBanner } from "./StockPages";
 import { ReorderBanner } from "./stockViews";
@@ -29,8 +28,8 @@ const sections: { title: string; tint: string; ink: string; mark: string; links:
     links: [
       ["/admin/people/new", "Add a person"],
       ["/admin/people", "Manage profiles"],
-      ["/admin/trainees", "Trainees"],
-      ["/admin/offboarding", "Offboarding"],
+      ["/admin/trainees", "Trainee progress"],
+      ["/admin/offboarding", "Offboarding reminders"],
     ],
   },
   {
@@ -59,7 +58,7 @@ const sections: { title: string; tint: string; ink: string; mark: string; links:
     ink: "#065f46",
     mark: "#047857",
     links: [
-      ["/admin/payroll", "Payroll"],
+      ["/admin/payroll", "Weekly pay review"],
       ["/admin/charges", "Labour & reimbursements"],
     ],
   },
@@ -140,7 +139,6 @@ export function AdminHome() {
   return (
     <Screen>
       <Title sub={pending.data ? `${pending.data} waiting` : "Nothing waiting"}>Admin</Title>
-      <ModeSwitch />
       <ReorderBanner items={reorder} />
       <AdminMenuList
         pending={pending.data ?? 0}
@@ -151,34 +149,61 @@ export function AdminHome() {
   );
 }
 
-export function AdminMenuList({ pending = 0, stockFlags = 0, coverage = 0 }: { pending?: number; stockFlags?: number; coverage?: number }) {
+export function AdminMenuList({
+  pending = 0,
+  stockFlags = 0,
+  coverage = 0,
+  startOpen = "",
+}: {
+  pending?: number;
+  stockFlags?: number;
+  coverage?: number;
+  startOpen?: string;
+}) {
+  const [open, setOpen] = useState<Record<string, boolean>>(startOpen ? { [startOpen]: true } : {});
   return (
-    <div className="grid gap-5">
-      {sections.map((section) => (
-        <section key={section.title}>
-          <h2 className="mb-2 rounded-xl px-3 py-2 text-sm font-bold uppercase tracking-wide" style={{ background: section.tint, color: section.ink }}>
-            {section.title}
-          </h2>
-          <div className="grid gap-2">
-            {section.links.map(([to, label]) => {
-              const count = to === "/inventory" ? stockFlags : to === "/admin/coverage" ? coverage : 0;
-              return (
-                <Link key={to} to={to} className="flex min-h-12 items-center gap-3 rounded-2xl bg-white px-3 text-lg font-semibold shadow-sm ring-1 ring-black/5" style={{ borderLeft: `4px solid ${section.mark}` }}>
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: section.mark }} aria-hidden="true">
-                    {section.title.slice(0, 1)}
-                  </span>
-                  <span className="min-w-0 flex-1">{label}</span>
-                  {to === "/admin/corrections" && pending > 0 ? (
-                    <span className="rounded-full bg-red-700 px-2 text-sm text-white">{pending}</span>
-                  ) : count > 0 ? (
-                    <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-950">{count}</span>
-                  ) : null}
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+    <div className="grid gap-3">
+      {sections.map((section) => {
+        const expanded = Boolean(open[section.title]);
+        const panelId = `admin-section-${section.title.replace(/\s+/g, "-").toLowerCase()}`;
+        return (
+          <section key={section.title}>
+            <h2 className="m-0">
+              <button
+                type="button"
+                className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left"
+                style={{ background: section.tint, color: section.ink }}
+                aria-expanded={expanded}
+                aria-controls={panelId}
+                onClick={() => setOpen((current) => ({ ...current, [section.title]: !current[section.title] }))}
+              >
+                <span className="text-sm font-bold uppercase tracking-wide">{section.title}</span>
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  {section.links.length} {section.links.length === 1 ? "item" : "items"}
+                  <svg className={`h-5 w-5 transition-transform ${expanded ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06z" clipRule="evenodd" />
+                  </svg>
+                </span>
+              </button>
+            </h2>
+            <div id={panelId} className={expanded ? "mt-2 grid gap-2" : "hidden"}>
+              {section.links.map(([to, label]) => {
+                const count = to === "/inventory" ? stockFlags : to === "/admin/coverage" ? coverage : 0;
+                return (
+                  <Link key={to} to={to} className="flex min-h-12 items-center gap-3 rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5" style={{ borderLeft: `4px solid ${section.mark}` }}>
+                    <span className="min-w-0 flex-1">{label}</span>
+                    {to === "/admin/corrections" && pending > 0 ? (
+                      <span className="rounded-full bg-red-700 px-2 text-sm text-white">{pending}</span>
+                    ) : count > 0 ? (
+                      <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-950">{count}</span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -343,7 +368,7 @@ export function PeoplePage() {
   return (
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
-      <Title>People</Title>
+      <Title>Manage profiles</Title>
       <Field label="Temporary PIN for a reset">
         <input className={inputClass} inputMode="numeric" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} />
       </Field>
@@ -444,7 +469,7 @@ export function CorrectionsPage() {
   return (
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
-      <Title sub="Pay adjustments are Phase 2. Mark it if the time was already paid.">Corrections</Title>
+      <Title sub="Pay adjustments are Phase 2. Mark it if the time was already paid.">Time corrections</Title>
       <Field label="Note for the decision">
         <textarea className={`${inputClass} min-h-24 py-3`} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
@@ -560,7 +585,7 @@ export function TraineesPage() {
   return (
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
-      <Title sub="In training, quiz passed, solo after 3 reviewed services, then signed off.">Trainees</Title>
+      <Title sub="In training, quiz passed, solo after 3 reviewed services, then signed off.">Trainee progress</Title>
       <div className="grid gap-3">
         {(people.data ?? []).map((person) => (
           <Card key={person.id}>
@@ -1015,7 +1040,7 @@ export function OffboardingPage() {
   return (
     <Screen>
       <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
-      <Title sub="Reminders only. A code value is never written on a task.">Offboarding</Title>
+      <Title sub="Reminders only. A code value is never written on a task.">Offboarding reminders</Title>
       <div className="grid gap-3">
         {(tasks.data ?? []).map((task) => (
           <Card key={task.id}>

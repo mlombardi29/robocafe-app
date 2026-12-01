@@ -104,7 +104,7 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
   const body = (
     <>
       {admin && !bare ? <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link> : null}
-      {bare ? <h2 className="text-xl font-semibold">Coverage</h2> : <Title sub="Ask for help on a day you are scheduled, or pick up someone else's open request.">Coverage</Title>}
+      {bare ? <h2 className="text-xl font-semibold">Coverage requests</h2> : <Title sub="Ask for help on a day you are scheduled, or pick up someone else's open request.">Coverage requests</Title>}
       <p className="mb-3 mt-1 text-sm text-stone-600">No email is sent from here.</p>
       <Card>
         <h2 className="font-semibold">Request coverage</h2>

@@ -100,6 +100,7 @@ export default function PreviewApp() {
   if (screen === "pay") return <PayLook />;
   if (screen === "payroll") return <PayrollLook />;
   if (screen === "admin-live") return <AdminLook mode="live" />;
+  if (screen === "admin-open") return <AdminLook mode="live" startOpen="People" />;
   if (screen === "admin-practice") return <AdminLook mode="practice" />;
   if (screen === "home-practice") return <HomePracticeLook />;
   if (screen === "payroll-practice") return <PayrollPracticeLook />;
@@ -384,13 +385,12 @@ function PreviewChrome({
   );
 }
 
-function AdminLook({ mode }: { mode: "live" | "practice" }) {
+function AdminLook({ mode, startOpen = "" }: { mode: "live" | "practice"; startOpen?: string }) {
   return (
     <PreviewChrome mode={mode} tab="Today" admin>
       <Screen>
         <Title sub="Nothing waiting">Admin</Title>
-        <ModeSwitchView mode={mode} onChoose={() => undefined} />
-        <AdminMenuList />
+        <AdminMenuList startOpen={startOpen} />
       </Screen>
     </PreviewChrome>
   );
@@ -421,7 +421,7 @@ function PayrollPracticeLook() {
       <Screen>
         <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
         <Title sub="Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.">
-          Practice pay
+          Weekly pay review
         </Title>
         <div className="mb-4 flex items-center gap-2">
           <Button tone="quiet" className="min-h-12 px-3" aria-label="Previous week">←</Button>
@@ -517,7 +517,7 @@ function ScheduleLook() {
         <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">Wed, Nov 18</p>
         <p className="mt-2 flex min-h-12 items-center text-lg font-semibold">UofT</p>
       </div>
-      <h2 className="mb-2 mt-6 text-xl font-semibold">Coverage</h2>
+      <h2 className="mb-2 mt-6 text-xl font-semibold">Coverage requests</h2>
       <Card>
         <h2 className="font-semibold">Request coverage</h2>
         <Field label="Site"><select className={inputClass} defaultValue="sinai"><option value="sinai">Sinai</option></select></Field>
@@ -605,7 +605,7 @@ function PayrollLook() {
   return (
     <Screen>
       <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
-      <Title sub="Nov 9 to Nov 15. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own.">Payroll</Title>
+      <Title sub="Nov 9 to Nov 15. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own.">Weekly pay review</Title>
       <p className="mb-4 font-semibold text-[var(--accent)]">Pay rates</p>
       <Card>
         <p className="text-lg font-semibold">Kajsa</p>
