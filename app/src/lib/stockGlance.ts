@@ -126,7 +126,16 @@ export function dupontGlanceStatus(rows: { reorder: boolean }[]): "ok" | "reorde
   return rows.some((row) => row.reorder) ? "reorder" : "ok";
 }
 
-/** Dupont stock is every item that is not grocery. Categories such as Cleaning come from the row, not a fixed list. */
+/** Dupont on-hand is the ledger sum for this item in this mode. */
+export function dupontOnHand(
+  rows: { sku_id: string; location: string; delta_base: number; is_sandbox: boolean }[],
+  skuId: string,
+  practice: boolean,
+): number {
+  return rows
+    .filter((row) => row.is_sandbox === practice && row.sku_id === skuId && row.location === "dupont")
+    .reduce((sum, row) => sum + Number(row.delta_base), 0);
+}
 export function isDupontStock(source: string | null | undefined): boolean {
   return source !== "grocery";
 }

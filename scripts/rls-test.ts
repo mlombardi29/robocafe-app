@@ -1173,7 +1173,7 @@ async function main() {
   assert(afterTitle.rows[0].title === beforeTitle, "a template edit changed an open visit snapshot");
 
   // Trip pay is applied after the earlier checks. 0017 sets UofT hours, which those checks still expect to be unset.
-  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql"]) {
+  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql", "0027_inventory_tx_read.sql"]) {
     await db.exec(readFileSync(resolve(root, "supabase/migrations", file), "utf8"));
   }
 
@@ -1532,6 +1532,35 @@ async function main() {
   );
 
   await db.exec(`update public.people set mode = 'live' where id = '${ADMIN}'`);
+
+  const liveOatStock = await db.query<{ id: string }>(`select id from public.skus where legacy_id = 'oat-milk' and is_sandbox = false`);
+  await db.exec(`
+    insert into public.inventory_tx (sku_id, type, delta_base, location, site_id, is_sandbox, note)
+    values ('${oat.rows[0].id}', 'receipt', 3000, 'dupont', null, false, 'read-rule-practice');
+    update public.inventory_tx set is_sandbox = true where note = 'read-rule-practice';
+    insert into public.inventory_tx (sku_id, type, delta_base, location, site_id, is_sandbox, note)
+    values ('${liveOatStock.rows[0].id}', 'receipt', 12, 'dupont', null, false, 'read-rule-live');
+  `);
+
+  async function visibleSum(userId: string, note: string) {
+    const rows = await asUser<{ total: number }>(
+      userId,
+      `select coalesce(sum(delta_base), 0)::float as total
+       from public.inventory_tx
+       where note = '${note}' and location = 'dupont'`,
+    );
+    return Number(rows.rows[0]?.total ?? 0);
+  }
+
+  await db.exec(`update public.people set mode = 'practice' where id in ('${ADMIN}', '${TECH}')`);
+  assert(await visibleSum(ADMIN, "read-rule-practice") === 3000, "an admin in practice could not read the practice Dupont total");
+  assert(await visibleSum(TECH, "read-rule-practice") === 3000, "a tech in practice could not read the practice Dupont total");
+  assert(await visibleSum(TECH, "read-rule-live") === 0, "a tech in practice could read live Dupont stock");
+
+  await db.exec(`update public.people set mode = 'live' where id in ('${ADMIN}', '${TECH}')`);
+  assert(await visibleSum(ADMIN, "read-rule-live") === 12, "an admin in live mode could not read live Dupont stock");
+  assert(await visibleSum(TECH, "read-rule-live") === 12, "a tech in live mode could not read live Dupont stock");
+  assert(await visibleSum(TECH, "read-rule-practice") === 0, "a tech in live mode could read practice Dupont stock");
 
   console.log("RLS checks passed");
   await db.close();
