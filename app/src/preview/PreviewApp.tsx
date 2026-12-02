@@ -689,7 +689,7 @@ function StockTechLook() {
   return (
     <Screen>
       <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
-      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
+      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
@@ -708,7 +708,7 @@ function StockAdminLook() {
     <Screen>
       <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
       <ReorderBanner items={rows.map((row) => ({ id: row.skuId, name: row.name, amount: row.amount }))} />
-      <WarehouseListView rows={demoRows()} orders={[{ id: "oat-order", skuId: "oat", qtyBase: 6 }]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
+      <WarehouseListView rows={demoRows()} orders={[{ id: "oat-order", skuId: "oat", qtyBase: 6 }]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
@@ -726,7 +726,7 @@ function DupontLook() {
     <Screen>
       <BackLink to="/inventory">Stock</BackLink>
       <Title sub="On hand is the count at Dupont. An order on the way does not change it.">Dupont</Title>
-      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
+      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
       <PreviewTabs active="Stock" />
     </Screen>
   );

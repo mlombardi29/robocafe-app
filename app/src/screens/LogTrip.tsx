@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
+import { SITES_KEY } from "../lib/queryKeys";
 import { inPractice } from "../lib/access";
 import { createPendingGate, runPending } from "../lib/pendingAction";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
@@ -40,7 +41,7 @@ export function LogTripCard() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
-  const sites = useQuery({ queryKey: ["sites-trips"], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const logged = useQuery({
     queryKey: ["my-trip-slots", profile?.id, practice],
     enabled: Boolean(profile),

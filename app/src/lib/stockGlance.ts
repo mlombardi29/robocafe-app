@@ -54,7 +54,32 @@ export function pluralPack(name: string, count: number): string {
   return `${name}s`;
 }
 
-/** Amount in the natural pack, with a base-unit remainder when the count is not a whole pack. */
+export type CountUnit = { name: string; perBase: number };
+
+/** Base unit first, then larger packs from smallest to largest. A 1:1 pack is not a second choice. */
+export function countUnits(packs: PackSize[], baseUnit: string | null | undefined): CountUnit[] {
+  const baseName = (baseUnit ?? "").trim() || "units";
+  const larger = packs
+    .filter((pack) => Number.isFinite(pack.perBase) && pack.perBase > 1)
+    .sort((a, b) => a.perBase - b.perBase);
+  const unique: CountUnit[] = [];
+  for (const pack of larger) {
+    if (unique.some((unit) => unit.perBase === pack.perBase)) continue;
+    unique.push({ name: pack.name, perBase: pack.perBase });
+  }
+  return [{ name: baseName, perBase: 1 }, ...unique];
+}
+
+export function showsUnitSwitch(units: CountUnit[]): boolean {
+  return units.some((unit) => unit.perBase > 1);
+}
+
+export function toBaseCount(qty: number, perBase: number): number {
+  const factor = perBase > 0 ? perBase : 1;
+  return qty * factor;
+}
+
+/** Amount in the natural pack. Leftover cups stay in cups, and a zero count is not "0 boxes". */
 export function naturalAmount(onHand: number, packs: PackSize[], baseUnit: string | null | undefined): string {
   const step = adjustStep(packs);
   const unit = (baseUnit ?? "").trim() || "units";
@@ -62,8 +87,10 @@ export function naturalAmount(onHand: number, packs: PackSize[], baseUnit: strin
     const name = step.name === "unit" ? unit : pluralPack(step.name, onHand);
     return `${formatQty(onHand)} ${name}`;
   }
+  if (!Number.isFinite(onHand) || onHand === 0) return `0 ${unit}`;
   const whole = Math.trunc(onHand / step.perBase);
   const remainder = onHand - whole * step.perBase;
+  if (whole <= 0) return `${formatQty(remainder)} ${unit}`;
   const wholeLabel = `${formatQty(whole)} ${pluralPack(step.name, whole)}`;
   if (Math.abs(remainder) < 1e-9) return wholeLabel;
   return `${wholeLabel} + ${formatQty(remainder)} ${unit}`;

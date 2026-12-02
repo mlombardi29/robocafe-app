@@ -4,9 +4,12 @@ import {
   dupontGlanceStatus,
   locationStatusLabel,
   locationStockStatus,
+  countUnits,
   naturalAmount,
   nextWarehouseCount,
   isDupontStock,
+  showsUnitSwitch,
+  toBaseCount,
   toWarehouseRow,
   warehouseReorderSignal,
   warehouseWarningVisible,
@@ -43,7 +46,11 @@ describe("stock glance", () => {
     expect(nextWarehouseCount(50, -1, 1000)).toBe(0);
     expect(nextWarehouseCount(1050, 1, 1000)).toBe(2050);
     expect(naturalAmount(1050, cupPacks, "cups")).toBe("1 box + 50 cups");
-    expect(naturalAmount(0, cupPacks, "cups")).toBe("0 boxes");
+    expect(naturalAmount(300, cupPacks, "cups")).toBe("300 cups");
+    expect(naturalAmount(0, cupPacks, "cups")).toBe("0 cups");
+    expect(countUnits(cupPacks, "cups").map((unit) => unit.name)).toEqual(["cups", "sleeve", "box"]);
+    expect(showsUnitSwitch(countUnits([{ name: "bag", perBase: 1 }], "bags"))).toBe(false);
+    expect(toBaseCount(0.3, 1000)).toBe(300);
     const row = toWarehouseRow({
       skuId: "cups",
       name: "12 oz hot cups",

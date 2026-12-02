@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
-import { loadSites } from "../data";
+import { loadActiveSkus, loadSites, loadSkuPacks } from "../data";
+import { PACKS_KEY, SKUS_KEY, SITES_KEY } from "../lib/queryKeys";
 import { inPractice } from "../lib/access";
 import { conversionLabel, onHandLabel, positivePerBase, toBaseQty, type EntryMode, type PackOption } from "../lib/packEntry";
 import { createPendingGate, runPending } from "../lib/pendingAction";
@@ -14,22 +15,8 @@ import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } f
 import { SkuPickList } from "./SkuPickList";
 import { FlagStockPanel } from "./VisitOps";
 
-type Sku = {
-  id: string;
-  name: string;
-  base_unit: string | null;
-  category: string | null;
-  subcategory: string | null;
-  source: string | null;
-  reorder_threshold: number | null;
-  target_level: number | null;
-  phase_out: boolean | null;
-  notes: string | null;
-  is_sandbox: boolean;
-};
 type Tx = { sku_id: string; site_id: string | null; location: string; delta_base: number; is_sandbox: boolean };
 type SiteSku = { site_id: string; sku_id: string; low_threshold: number | null };
-type PackRow = { id: string; sku_id: string; name: string; per_base: number; is_sandbox: boolean };
 
 export function InventoryPage() {
   const { profile } = useAuth();
@@ -75,36 +62,9 @@ export function InventoryPage() {
     }
   });
 
-  const sites = useQuery({ queryKey: ["sites-admin"], queryFn: loadSites });
-  const skus = useQuery({
-    queryKey: ["skus"],
-    queryFn: async () => {
-      const full = await supabase
-        .from("skus")
-        .select("id, name, base_unit, category, subcategory, source, reorder_threshold, target_level, phase_out, notes, is_sandbox")
-        .eq("active", true)
-        .order("name");
-      if (!full.error) return (full.data ?? []) as Sku[];
-      if (!/target_level|phase_out|notes|schema cache|does not exist/i.test(full.error.message)) {
-        throw new Error(full.error.message);
-      }
-      const base = await supabase
-        .from("skus")
-        .select("id, name, base_unit, category, subcategory, source, reorder_threshold, is_sandbox")
-        .eq("active", true)
-        .order("name");
-      if (base.error) throw new Error(base.error.message);
-      return ((base.data ?? []) as Sku[]).map((row) => ({ ...row, target_level: null, phase_out: false, notes: null }));
-    },
-  });
-  const packs = useQuery({
-    queryKey: ["sku-packs"],
-    queryFn: async () => {
-      const { data, error: queryError } = await supabase.from("sku_packs").select("id, sku_id, name, per_base, is_sandbox").order("name");
-      if (queryError) throw new Error(queryError.message);
-      return (data ?? []) as PackRow[];
-    },
-  });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
+  const skus = useQuery({ queryKey: SKUS_KEY, queryFn: loadActiveSkus });
+  const packs = useQuery({ queryKey: PACKS_KEY, queryFn: loadSkuPacks });
   const txs = useQuery({
     queryKey: ["stock"],
     queryFn: async () => {

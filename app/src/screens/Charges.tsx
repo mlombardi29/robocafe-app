@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
+import { SITES_KEY } from "../lib/queryKeys";
 import { inPractice } from "../lib/access";
 import {
   chargeEditAccess,
@@ -41,7 +42,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
   const [note, setNote] = useState("");
   const [edit, setEdit] = useState<EditDraft | null>(null);
 
-  const sites = useQuery({ queryKey: ["sites-charges"], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const people = useQuery({
     queryKey: ["people-charges"],
     enabled: admin,

@@ -7,8 +7,9 @@ import { inPractice } from "../lib/access";
 import { torontoNow } from "../lib/dates";
 import { formatPlanDay, upcomingServiceDays, type PlanSite, type ShowDay } from "../lib/homePlan";
 import { turnedOff } from "../lib/rpcError";
+import { SITES_KEY } from "../lib/queryKeys";
 import { supabase } from "../lib/supabase";
-import { BackLink, Button, Card, ErrorText, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, PageSkeleton, Screen, Title, inputClass } from "../ui";
 import { CoveragePage } from "./Coverage";
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -20,7 +21,7 @@ export function SchedulePage() {
   const { profile } = useAuth();
   const clock = torontoNow();
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
-  const sites = useQuery({ queryKey: ["sites", profile?.id, profile?.mode], enabled: Boolean(profile), queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
   const shows = useQuery({
     queryKey: ["shows", clock.today],
     enabled: Boolean(profile),
@@ -113,7 +114,7 @@ export function SchedulePage() {
       </section>
       <section className="mt-8">
         <h2 className="mb-2 text-xl font-semibold">Coming up</h2>
-        {sites.isLoading ? <p className="text-stone-600">Loading…</p> : null}
+        {sites.isLoading && !sites.data ? <PageSkeleton /> : null}
         {!sites.isLoading && groups.size === 0 ? (
           <p className="text-stone-600">{showMore ? "Nothing on the schedule in the next two weeks." : "Nothing on the schedule this week."}</p>
         ) : null}

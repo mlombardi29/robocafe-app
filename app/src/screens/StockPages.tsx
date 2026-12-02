@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
-import { loadSites } from "../data";
+import { loadActiveSkus, loadSites, loadSkuPacks } from "../data";
 import { inPractice } from "../lib/access";
 import { NOT_TURNED_ON, missingRelation, turnedOff } from "../lib/rpcError";
+import { PACKS_KEY, SKUS_KEY, SITES_KEY } from "../lib/queryKeys";
 import { isDupontStock, locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
 import { supabase } from "../lib/supabase";
-import { BackLink, ErrorText, Screen, Title } from "../ui";
+import { BackLink, ErrorText, PageSkeleton, Screen, Title } from "../ui";
 import { FlagStockPanel } from "./VisitOps";
 import { LowOutListView, StockGlanceView, WarehouseListView, type OpenOrder, type StockAction } from "./stockViews";
 
@@ -30,29 +31,9 @@ function useStockBundle() {
   const { profile } = useAuth();
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
   const admin = profile?.role === "admin";
-  const sites = useQuery({ queryKey: ["sites", profile?.id, profile?.mode], enabled: Boolean(profile), queryFn: loadSites });
-  const skus = useQuery({
-    queryKey: ["skus-glance"],
-    queryFn: async () => {
-      const full = await supabase
-        .from("skus")
-        .select("id, name, base_unit, source, reorder_threshold, target_level, phase_out, is_sandbox")
-        .eq("active", true)
-        .order("name");
-      if (!full.error) return (full.data ?? []) as SkuRow[];
-      const base = await supabase.from("skus").select("id, name, base_unit, source, reorder_threshold, is_sandbox").eq("active", true).order("name");
-      if (base.error) throw new Error(base.error.message);
-      return ((base.data ?? []) as SkuRow[]).map((row) => ({ ...row, target_level: null, phase_out: false }));
-    },
-  });
-  const packs = useQuery({
-    queryKey: ["sku-packs"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("sku_packs").select("sku_id, name, per_base, is_sandbox");
-      if (error) return [] as PackRow[];
-      return (data ?? []) as PackRow[];
-    },
-  });
+  const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
+  const skus = useQuery({ queryKey: SKUS_KEY, queryFn: loadActiveSkus });
+  const packs = useQuery({ queryKey: PACKS_KEY, queryFn: loadSkuPacks });
   const txs = useQuery({
     queryKey: ["stock"],
     queryFn: async () => {
@@ -179,6 +160,18 @@ export function DupontBoard() {
       setError(turnedOff(rpcError, "receive_warehouse_order") ? NOT_TURNED_ON : rpcError.message);
       throw new Error(rpcError.message);
     }
+      await refresh();
+  }
+
+  async function onCancel(orderId: string) {
+    setBusy(`cancel:${orderId}`);
+    setError("");
+    const { error: rpcError } = await supabase.rpc("cancel_warehouse_order", { p_id: orderId });
+    setBusy("");
+    if (rpcError) {
+      setError(turnedOff(rpcError, "cancel_warehouse_order") ? NOT_TURNED_ON : rpcError.message);
+      throw new Error(rpcError.message);
+    }
     await refresh();
   }
 
@@ -194,6 +187,7 @@ export function DupontBoard() {
         busyId={busy}
         onAction={onAction}
         onReceive={onReceive}
+        onCancel={onCancel}
       />
       <ErrorText>{error}</ErrorText>
     </>
@@ -212,8 +206,7 @@ export function StockHomePage() {
   return (
     <Screen>
       <Title sub={bundle.practice ? "Practice stock. Live counts stay untouched." : "Dupont counts first. A kiosk line is low, out, or OK."}>Stock</Title>
-      {bundle.sites.isLoading ? <p className="mb-3 text-stone-600">Loading…</p> : null}
-      <DupontBoard />
+      {bundle.skus.isLoading && !bundle.skus.data ? <PageSkeleton /> : <DupontBoard />}
       <StockGlanceView locations={locations} lowCount={flags.length} />
       <div className="mt-5">
         <FlagStockPanel />

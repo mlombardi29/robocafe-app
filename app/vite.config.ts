@@ -19,7 +19,11 @@ export default defineConfig({
         start_url: "/",
         icons: [{ src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
       },
-      workbox: { navigateFallback: "/index.html" },
+      workbox: {
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/assets\//],
+        cleanupOutdatedCaches: true,
+      },
       devOptions: { enabled: false },
     }),
   ],
