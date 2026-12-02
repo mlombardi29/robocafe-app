@@ -5,8 +5,9 @@ import { useAuth } from "../auth";
 import { loadActiveSkus, loadSites, loadSkuPacks } from "../data";
 import { inPractice } from "../lib/access";
 import { NOT_TURNED_ON, missingRelation, turnedOff } from "../lib/rpcError";
+import { settleStockWrite } from "../lib/stockWrite";
 import { PACKS_KEY, SKUS_KEY, SITES_KEY } from "../lib/queryKeys";
-import { isDupontStock, locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
+import { dupontOnHand, isDupontStock, locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
 import { supabase } from "../lib/supabase";
 import { BackLink, ErrorText, PageSkeleton, Screen, Title } from "../ui";
 import { FlagStockPanel } from "./VisitOps";
@@ -76,9 +77,7 @@ function warehouseRows(skus: SkuRow[], packs: PackRow[], txs: TxRow[], practice:
   return skus
     .filter((sku) => sku.is_sandbox === practice && isDupontStock(sku.source))
     .map((sku) => {
-      const onHand = txs
-        .filter((row) => row.is_sandbox === practice && row.sku_id === sku.id && row.location === "dupont")
-        .reduce((sum, row) => sum + Number(row.delta_base), 0);
+      const onHand = dupontOnHand(txs, sku.id, practice);
       return toWarehouseRow({
         skuId: sku.id,
         name: sku.name,
@@ -117,66 +116,66 @@ export function DupontBoard() {
   }));
 
   async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: ["stock"] });
-    await queryClient.invalidateQueries({ queryKey: ["warehouse-orders"] });
+    const stock = await queryClient.invalidateQueries({ queryKey: ["stock"] });
+    const orders = await queryClient.invalidateQueries({ queryKey: ["warehouse-orders"] });
+    return stock ?? orders;
+  }
+
+  async function finish(name: string, write: () => PromiseLike<{ error: { message?: string } | null }>) {
+    try {
+      const result = await settleStockWrite({
+        write,
+        reload: refresh,
+        turnedOff,
+        name,
+        notTurnedOn: NOT_TURNED_ON,
+      });
+      setError(result.error);
+      if (result.error) throw new Error(result.error);
+    } finally {
+      setBusy("");
+    }
   }
 
   async function onAction(action: StockAction, skuId: string, qty: number) {
     setBusy(`${action}:${skuId}`);
     setError("");
     const name = action === "order" ? "record_warehouse_order" : "record_stock";
-    const { error: rpcError } = action === "order"
-      ? await supabase.rpc("record_warehouse_order", {
+    await finish(name, () => action === "order"
+      ? supabase.rpc("record_warehouse_order", {
         p_sku: skuId,
         p_qty: qty,
         p_note: noteFor(action),
         p_key: crypto.randomUUID(),
       })
-      : await supabase.rpc("record_stock", {
+      : supabase.rpc("record_stock", {
         p_sku: skuId,
         p_site: null,
         p_action: action,
         p_qty: qty,
         p_note: noteFor(action),
         p_key: crypto.randomUUID(),
-      });
-    setBusy("");
-    if (rpcError) {
-      setError(turnedOff(rpcError, name) ? NOT_TURNED_ON : rpcError.message);
-      throw new Error(rpcError.message);
-    }
-    await refresh();
+      }));
   }
 
   async function onReceive(orderId: string) {
     setBusy(`receive:${orderId}`);
     setError("");
-    const { error: rpcError } = await supabase.rpc("receive_warehouse_order", {
+    await finish("receive_warehouse_order", () => supabase.rpc("receive_warehouse_order", {
       p_id: orderId,
       p_key: crypto.randomUUID(),
-    });
-    setBusy("");
-    if (rpcError) {
-      setError(turnedOff(rpcError, "receive_warehouse_order") ? NOT_TURNED_ON : rpcError.message);
-      throw new Error(rpcError.message);
-    }
-      await refresh();
+    }));
   }
 
   async function onCancel(orderId: string) {
     setBusy(`cancel:${orderId}`);
     setError("");
-    const { error: rpcError } = await supabase.rpc("cancel_warehouse_order", { p_id: orderId });
-    setBusy("");
-    if (rpcError) {
-      setError(turnedOff(rpcError, "cancel_warehouse_order") ? NOT_TURNED_ON : rpcError.message);
-      throw new Error(rpcError.message);
-    }
-    await refresh();
+    await finish("cancel_warehouse_order", () => supabase.rpc("cancel_warehouse_order", { p_id: orderId }));
   }
 
   return (
     <>
+      {bundle.txs.error ? <ErrorText>{bundle.txs.error instanceof Error ? bundle.txs.error.message : "Could not load stock."}</ErrorText> : null}
       {bundle.orders.data?.missing ? (
         <p className="mb-3 text-sm text-stone-600">Incoming orders are not turned on yet. Counts can still be corrected.</p>
       ) : null}
