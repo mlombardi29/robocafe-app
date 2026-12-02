@@ -10,7 +10,7 @@ import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { recentSkuIds, type PickerSku } from "../lib/skuPicker";
 import { warehouseNeedsReorder, warehouseRuleLabel } from "../lib/stockRules";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { SkuPickList } from "./SkuPickList";
 import { FlagStockPanel } from "./VisitOps";
 
@@ -313,7 +313,7 @@ export function InventoryPage() {
 
   return (
     <Screen>
-      {admin ? <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link> : null}
+      {admin ? <BackLink to="/admin">Admin</BackLink> : null}
       <Title sub={practice ? "Practice stock. Live counts stay untouched." : "Counts and flags, in one place. Dupont is the warehouse. A site is what is there."}>Stock</Title>
       <div className="mb-4">
         <FlagStockPanel />

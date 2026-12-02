@@ -13,7 +13,7 @@ import { durationLabel, durationMinutes } from "../lib/timeRange";
 import { buildPayPeriod, currentPayPeriod, finishedPayPeriod, inPayPeriod, lastCompletedPayPeriod, pastPayPeriods, shiftPayPeriod, sumMoney, type PayPeriodDetail, type PayWindow, type PeriodTrip } from "../lib/payPeriod";
 import { tripKindLabel, tripSitesLabel } from "../lib/trips";
 import { LogTripCard } from "./LogTrip";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 
 type Person = { id: string; goes_by: string; role: string };
 type Shift = {
@@ -316,7 +316,7 @@ export function PayrollPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.">
         Weekly pay review
       </Title>
@@ -540,7 +540,7 @@ export function PayRatesPage() {
   const rows = (rates.data ?? []).filter((row) => row.is_sandbox === practice);
   return (
     <Screen>
-      <Link to="/admin/payroll" className="text-sm font-semibold text-[var(--accent)]">Weekly pay review</Link>
+      <BackLink to="/admin/payroll">Weekly pay review</BackLink>
       <Title sub={practice ? "Practice rates stay off live pay." : "The rate used is the latest one dated on or before the shift."}>Pay rates</Title>
       <Field label="Person">
         <select className={inputClass} value={personId} onChange={(event) => setPersonId(event.target.value)}>

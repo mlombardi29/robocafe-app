@@ -1,14 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { loadSites } from "../data";
 import { CONFIG_KEY_SPECS, isEditableConfigKey } from "../lib/configKeys";
 import { createPendingGate, runPending } from "../lib/pendingAction";
-import { turnedOff } from "../lib/rpcError";
+import { missingRelation } from "../lib/rpcError";
 import { DUPONT_ESPRESSO_FLOAT_KEY, espressoFloatLevels } from "../lib/stockRules";
 import { supabase } from "../lib/supabase";
 import type { SiteRow } from "../lib/types";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 
 type ConfigRow = { key: string; value: string };
 
@@ -33,7 +32,7 @@ export function SettingsPage() {
     queryFn: async () => {
       const { data, error: queryError } = await supabase.from("config").select("key, value");
       if (queryError) {
-        if (turnedOff(queryError, "config") || turnedOff(queryError, "schema cache")) return [] as ConfigRow[];
+        if (missingRelation(queryError, "config") || missingRelation(queryError, "schema cache")) return [] as ConfigRow[];
         throw new Error(queryError.message);
       }
       return (data ?? []) as ConfigRow[];
@@ -127,7 +126,7 @@ export function SettingsPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Safe settings only. Soft lunch windows never block a visit.">Hours & config</Title>
       {message ? <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p> : null}
       <ErrorText>{error}</ErrorText>

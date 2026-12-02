@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
 import { inPractice } from "../lib/access";
@@ -9,7 +8,7 @@ import { torontoNow } from "../lib/dates";
 import { createPendingGate, runPending } from "../lib/pendingAction";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 
 export function CoveragePage({ bare = false }: { bare?: boolean }) {
   const { profile } = useAuth();
@@ -103,7 +102,7 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
 
   const body = (
     <>
-      {admin && !bare ? <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link> : null}
+      {admin && !bare ? <BackLink to="/admin">Admin</BackLink> : null}
       {bare ? <h2 className="text-xl font-semibold">Coverage requests</h2> : <Title sub="Ask for help on a day you are scheduled, or pick up someone else's open request.">Coverage requests</Title>}
       <p className="mb-3 mt-1 text-sm text-stone-600">No email is sent from here.</p>
       <Card>

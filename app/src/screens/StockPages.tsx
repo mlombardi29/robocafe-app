@@ -4,18 +4,12 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
 import { inPractice } from "../lib/access";
-import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
-import {
-  dupontGlanceStatus,
-  locationStockStatus,
-  nextWarehouseCount,
-  toWarehouseRow,
-  type WarehouseRow,
-} from "../lib/stockGlance";
+import { NOT_TURNED_ON, missingRelation, turnedOff } from "../lib/rpcError";
+import { locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
 import { supabase } from "../lib/supabase";
-import { ErrorText, Screen, Title } from "../ui";
+import { BackLink, ErrorText, Screen, Title } from "../ui";
 import { FlagStockPanel } from "./VisitOps";
-import { LowOutListView, StockGlanceView, WarehouseListView } from "./stockViews";
+import { LowOutListView, StockGlanceView, WarehouseListView, type OpenOrder, type StockAction } from "./stockViews";
 
 type SkuRow = {
   id: string;
@@ -30,6 +24,7 @@ type SkuRow = {
 type PackRow = { sku_id: string; name: string; per_base: number; is_sandbox: boolean };
 type TxRow = { sku_id: string; site_id: string | null; location: string; delta_base: number; is_sandbox: boolean };
 type FlagRow = { id: string; site_id: string; sku_id: string | null; status: "low" | "out"; resolved_at: string | null; is_sandbox: boolean };
+type OrderRow = { id: string; sku_id: string; qty_base: number; status: string; is_sandbox: boolean };
 
 function useStockBundle() {
   const { profile } = useAuth();
@@ -78,7 +73,22 @@ function useStockBundle() {
       return (data ?? []) as FlagRow[];
     },
   });
-  return { profile, practice, admin, sites, skus, packs, txs, flags };
+  const orders = useQuery({
+    queryKey: ["warehouse-orders", practice],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("warehouse_orders")
+        .select("id, sku_id, qty_base, status, is_sandbox")
+        .eq("status", "en_route")
+        .eq("is_sandbox", practice);
+      if (error) {
+        if (missingRelation(error, "warehouse_orders")) return { missing: true as const, rows: [] as OrderRow[] };
+        throw new Error(error.message);
+      }
+      return { missing: false as const, rows: (data ?? []) as OrderRow[] };
+    },
+  });
+  return { profile, practice, admin, sites, skus, packs, txs, flags, orders };
 }
 
 function warehouseRows(skus: SkuRow[], packs: PackRow[], txs: TxRow[], practice: boolean): WarehouseRow[] {
@@ -103,30 +113,108 @@ function warehouseRows(skus: SkuRow[], packs: PackRow[], txs: TxRow[], practice:
     .sort((a, b) => Number(b.reorder) - Number(a.reorder) || a.name.localeCompare(b.name));
 }
 
-export function StockHomePage() {
+function noteFor(action: StockAction): string {
+  if (action === "take") return "Took from Dupont";
+  if (action === "add") return "Added at Dupont";
+  if (action === "order") return "On the way";
+  return "Warehouse recount";
+}
+
+export function DupontBoard() {
   const bundle = useStockBundle();
-  const visibleSites = (bundle.sites.data ?? []).filter((site) => site.is_sandbox === bundle.practice && site.active);
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
   const rows = useMemo(
     () => warehouseRows(bundle.skus.data ?? [], bundle.packs.data ?? [], bundle.txs.data ?? [], bundle.practice),
     [bundle.skus.data, bundle.packs.data, bundle.txs.data, bundle.practice],
   );
+  const openOrders: OpenOrder[] = (bundle.orders.data?.rows ?? []).map((order) => ({
+    id: order.id,
+    skuId: order.sku_id,
+    qtyBase: Number(order.qty_base),
+  }));
+
+  async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: ["stock"] });
+    await queryClient.invalidateQueries({ queryKey: ["warehouse-orders"] });
+  }
+
+  async function onAction(action: StockAction, skuId: string, qty: number) {
+    setBusy(`${action}:${skuId}`);
+    setError("");
+    const name = action === "order" ? "record_warehouse_order" : "record_stock";
+    const { error: rpcError } = action === "order"
+      ? await supabase.rpc("record_warehouse_order", {
+        p_sku: skuId,
+        p_qty: qty,
+        p_note: noteFor(action),
+        p_key: crypto.randomUUID(),
+      })
+      : await supabase.rpc("record_stock", {
+        p_sku: skuId,
+        p_site: null,
+        p_action: action,
+        p_qty: qty,
+        p_note: noteFor(action),
+        p_key: crypto.randomUUID(),
+      });
+    setBusy("");
+    if (rpcError) {
+      setError(turnedOff(rpcError, name) ? NOT_TURNED_ON : rpcError.message);
+      throw new Error(rpcError.message);
+    }
+    await refresh();
+  }
+
+  async function onReceive(orderId: string) {
+    setBusy(`receive:${orderId}`);
+    setError("");
+    const { error: rpcError } = await supabase.rpc("receive_warehouse_order", {
+      p_id: orderId,
+      p_key: crypto.randomUUID(),
+    });
+    setBusy("");
+    if (rpcError) {
+      setError(turnedOff(rpcError, "receive_warehouse_order") ? NOT_TURNED_ON : rpcError.message);
+      throw new Error(rpcError.message);
+    }
+    await refresh();
+  }
+
+  return (
+    <>
+      {bundle.orders.data?.missing ? (
+        <p className="mb-3 text-sm text-stone-600">Incoming orders are not turned on yet. Counts can still be corrected.</p>
+      ) : null}
+      <WarehouseListView
+        rows={rows}
+        orders={openOrders}
+        ordersOff={bundle.orders.data?.missing === true}
+        busyId={busy}
+        onAction={onAction}
+        onReceive={onReceive}
+      />
+      <ErrorText>{error}</ErrorText>
+    </>
+  );
+}
+
+export function StockHomePage() {
+  const bundle = useStockBundle();
+  const visibleSites = (bundle.sites.data ?? []).filter((site) => site.is_sandbox === bundle.practice && site.active);
   const flags = bundle.flags.data ?? [];
   const locations = visibleSites.map((site) => ({
     id: site.id,
     name: site.short_name,
     status: locationStockStatus(flags.filter((flag) => flag.site_id === site.id)),
   }));
-  const reorder = rows.filter((row) => row.reorder).map((row) => ({ id: row.skuId, name: row.name, amount: row.amount }));
   return (
     <Screen>
-      <Title sub={bundle.practice ? "Practice stock. Live counts stay untouched." : "Low, out, or OK at each place. Dupont is the warehouse."}>Stock</Title>
+      <Title sub={bundle.practice ? "Practice stock. Live counts stay untouched." : "Dupont counts first. A kiosk line is low, out, or OK."}>Stock</Title>
       {bundle.sites.isLoading ? <p className="mb-3 text-stone-600">Loading…</p> : null}
-      <StockGlanceView
-        locations={locations}
-        dupontStatus={dupontGlanceStatus(rows)}
-        lowCount={flags.length}
-        reorderItems={bundle.admin ? reorder : null}
-      />
+      <DupontBoard />
+      <StockGlanceView locations={locations} lowCount={flags.length} />
       <div className="mt-5">
         <FlagStockPanel />
       </div>
@@ -142,67 +230,11 @@ export function StockHomePage() {
 
 export function WarehousePage() {
   const bundle = useStockBundle();
-  const queryClient = useQueryClient();
-  const [steps, setSteps] = useState<Record<string, number>>({});
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  const saved = useMemo(
-    () => warehouseRows(bundle.skus.data ?? [], bundle.packs.data ?? [], bundle.txs.data ?? [], bundle.practice),
-    [bundle.skus.data, bundle.packs.data, bundle.txs.data, bundle.practice],
-  );
-  const rows = saved.map((row) => {
-    const draft = steps[row.skuId] ?? 0;
-    const onHand = nextWarehouseCount(row.onHand, draft, row.step.perBase);
-    const shown = toWarehouseRow({ ...row, onHand });
-    return { ...shown, draft };
-  });
-
-  function step(skuId: string, delta: number) {
-    const row = saved.find((item) => item.skuId === skuId);
-    if (!row) return;
-    setSteps((current) => {
-      const now = current[skuId] ?? 0;
-      const nextSteps = now + delta;
-      const before = nextWarehouseCount(row.onHand, now, row.step.perBase);
-      const after = nextWarehouseCount(row.onHand, nextSteps, row.step.perBase);
-      if (delta < 0 && after === before) return current;
-      return { ...current, [skuId]: nextSteps };
-    });
-  }
-
-  async function save(skuId: string) {
-    const row = rows.find((item) => item.skuId === skuId);
-    const savedRow = saved.find((item) => item.skuId === skuId);
-    if (!row || !savedRow || row.draft === 0) return;
-    const next = nextWarehouseCount(savedRow.onHand, row.draft, savedRow.step.perBase);
-    setBusy(skuId);
-    setError("");
-    const { error: rpcError } = await supabase.rpc("record_stock", {
-      p_sku: skuId,
-      p_site: null,
-      p_action: "recount",
-      p_qty: next,
-      p_note: "Warehouse recount",
-      p_key: crypto.randomUUID(),
-    });
-    setBusy("");
-    if (rpcError) {
-      setError(turnedOff(rpcError, "record_stock") ? NOT_TURNED_ON : rpcError.message);
-      return;
-    }
-    setSteps((current) => ({ ...current, [skuId]: 0 }));
-    await queryClient.invalidateQueries({ queryKey: ["stock"] });
-  }
-
   return (
     <Screen>
-      <Link to="/inventory" className="text-sm font-semibold text-[var(--accent)]">Stock</Link>
-      <Title sub="Minus or plus one pack, then Save. Each save is a recount on the stock history.">Dupont</Title>
-      {bundle.admin ? (
-        <p className="mb-3 text-sm text-stone-600">Items at or below reorder, or at zero, are marked Reorder.</p>
-      ) : null}
-      <WarehouseListView rows={rows} busyId={busy} onStep={step} onSave={(id) => void save(id)} />
-      <ErrorText>{error}</ErrorText>
+      <BackLink to="/inventory">Stock</BackLink>
+      <Title sub={bundle.practice ? "Practice stock. Live counts stay untouched." : "On hand is the count at Dupont. An order on the way does not change it."}>Dupont</Title>
+      <DupontBoard />
     </Screen>
   );
 }
@@ -219,7 +251,7 @@ export function LowOutPage() {
   }));
   return (
     <Screen>
-      <Link to="/inventory" className="text-sm font-semibold text-[var(--accent)]">Stock</Link>
+      <BackLink to="/inventory">Stock</BackLink>
       <Title sub="Every item flagged low or out. Status only.">Low or out</Title>
       <LowOutListView rows={rows} />
     </Screen>

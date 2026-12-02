@@ -14,7 +14,7 @@ import { LowOutListView, ReorderBanner, StockGlanceView, WarehouseListView } fro
 import { toWarehouseRow } from "../lib/stockGlance";
 import { PreviewTabs } from "../navIcons";
 import { ModeSwitchView } from "../modeSwitch";
-import { Button, Card, CheckItem, Field, FreshPracticeDialog, MilkStepCard, PinPad, PracticeBanner, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, CheckItem, Field, FreshPracticeDialog, MilkStepCard, PinPad, PracticeBanner, Screen, Title, inputClass } from "../ui";
 
 const sites: SiteRow[] = [
   {
@@ -680,21 +680,20 @@ function demoRows() {
   const oat = toWarehouseRow({ skuId: "oat", name: "Oat milk", baseUnit: "cartons", onHand: 6, reorderBelow: 12, packs: oatPacks });
   const cups = toWarehouseRow({ skuId: "cups", name: "12 oz hot cups", baseUnit: "cups", onHand: 0, reorderBelow: 1000, packs: cupPacks });
   const lids = toWarehouseRow({ skuId: "lids", name: "Lids", baseUnit: "lids", onHand: 2000, reorderBelow: 1000, packs: [{ name: "box", perBase: 1000 }] });
-  return [oat, cups, lids].map((row) => ({ ...row, draft: 0 }));
+  return [oat, cups, lids];
 }
 
 function StockTechLook() {
   return (
     <Screen>
-      <Title sub="Low, out, or OK at each place. Dupont is the warehouse.">Stock</Title>
+      <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
+      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
           { id: "uoft", name: "UofT", status: "low" },
         ]}
-        dupontStatus="reorder"
         lowCount={2}
-        reorderItems={null}
       />
       <PreviewTabs active="Stock" />
     </Screen>
@@ -705,16 +704,15 @@ function StockAdminLook() {
   const rows = demoRows().filter((row) => row.reorder);
   return (
     <Screen>
-      <Title sub="Low, out, or OK at each place. Dupont is the warehouse.">Stock</Title>
+      <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
       <ReorderBanner items={rows.map((row) => ({ id: row.skuId, name: row.name, amount: row.amount }))} />
+      <WarehouseListView rows={demoRows()} orders={[{ id: "oat-order", skuId: "oat", qtyBase: 6 }]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
           { id: "uoft", name: "UofT", status: "low" },
         ]}
-        dupontStatus="reorder"
         lowCount={2}
-        reorderItems={null}
       />
       <PreviewTabs active="Stock" />
     </Screen>
@@ -722,12 +720,11 @@ function StockAdminLook() {
 }
 
 function DupontLook() {
-  const rows = demoRows().map((row) => (row.skuId === "oat" ? { ...row, draft: 1, amount: "2 boxes", reorder: false } : row));
   return (
     <Screen>
-      <p className="text-sm font-semibold text-[var(--accent)]">Stock</p>
-      <Title sub="Minus or plus one pack, then Save. Each save is a recount on the stock history.">Dupont</Title>
-      <WarehouseListView rows={rows} busyId="" onStep={() => undefined} onSave={() => undefined} />
+      <BackLink to="/inventory">Stock</BackLink>
+      <Title sub="On hand is the count at Dupont. An order on the way does not change it.">Dupont</Title>
+      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
       <PreviewTabs active="Stock" />
     </Screen>
   );
@@ -736,7 +733,7 @@ function DupontLook() {
 function LowOutLook() {
   return (
     <Screen>
-      <p className="text-sm font-semibold text-[var(--accent)]">Stock</p>
+      <BackLink to="/inventory">Stock</BackLink>
       <Title sub="Every item flagged low or out. Status only.">Low or out</Title>
       <LowOutListView
         rows={[

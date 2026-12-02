@@ -8,6 +8,7 @@ import {
   nextWarehouseCount,
   toWarehouseRow,
   warehouseReorderSignal,
+  warehouseWarningVisible,
 } from "./stockGlance";
 
 const cupPacks = [
@@ -53,5 +54,11 @@ describe("stock glance", () => {
     expect(row.reorder).toBe(true);
     expect(row.step.perBase).toBe(1000);
     expect(dupontGlanceStatus([row])).toBe("reorder");
+  });
+
+  it("hides the warehouse warning once something is on the way", () => {
+    expect(warehouseWarningVisible(true, 0)).toBe(true);
+    expect(warehouseWarningVisible(true, 6)).toBe(false);
+    expect(warehouseWarningVisible(false, 0)).toBe(false);
   });
 });

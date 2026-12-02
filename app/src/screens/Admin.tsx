@@ -11,11 +11,11 @@ import { thresholdDetail } from "../lib/due";
 import { offboardingTitles } from "../lib/offboarding";
 import { opsBoardCounts, sumOnHand } from "../lib/opsDashboard";
 import { createPendingGate, runPending } from "../lib/pendingAction";
-import { turnedOff } from "../lib/rpcError";
+import { missingRelation } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
 import type { Role, SiteRow } from "../lib/types";
 import { CorrectionGlanceView } from "./CorrectionGlance";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { useReorderBanner } from "./StockPages";
 import { ReorderBanner } from "./stockViews";
 
@@ -130,8 +130,8 @@ export function AdminHome() {
       });
       return {
         counts,
-        coverageMissing: turnedOff(coverage.error as { message?: string } | null, "schedule_overrides"),
-        flagsMissing: turnedOff(flags.error as { message?: string } | null, "stock_flags"),
+        coverageMissing: missingRelation(coverage.error as { message?: string } | null, "schedule_overrides"),
+        flagsMissing: missingRelation(flags.error as { message?: string } | null, "stock_flags"),
       };
     },
   });
@@ -268,7 +268,7 @@ export function AddPersonPage({ preview = false, previewSites = [] as SiteRow[] 
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Tell them the temporary PIN in person. It is not emailed.">Add a person</Title>
       <Field label="Full name"><input className={inputClass} value={fullName} onChange={(event) => setFullName(event.target.value)} /></Field>
       <Field label="Goes by"><input className={inputClass} value={goesBy} onChange={(event) => setGoesBy(event.target.value)} /></Field>
@@ -367,7 +367,7 @@ export function PeoplePage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title>Manage profiles</Title>
       <Field label="Temporary PIN for a reset">
         <input className={inputClass} inputMode="numeric" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} />
@@ -468,7 +468,7 @@ export function CorrectionsPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Pay adjustments are Phase 2. Mark it if the time was already paid.">Time corrections</Title>
       <Field label="Note for the decision">
         <textarea className={`${inputClass} min-h-24 py-3`} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -584,7 +584,7 @@ export function TraineesPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="In training, quiz passed, solo after 3 reviewed services, then signed off.">Trainee progress</Title>
       <div className="grid gap-3">
         {(people.data ?? []).map((person) => (
@@ -650,7 +650,7 @@ export function ShowsPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Practice show days reset with practice data.">RBC show days</Title>
       <p className="mb-3 text-sm text-stone-600">One per line, like 2027-05-20 18:00. Saving {rbc?.name ?? "…"}.</p>
       <textarea className={`${inputClass} min-h-40 py-3`} value={text} onChange={(event) => setText(event.target.value)} placeholder="YYYY-MM-DD HH:MM" />
@@ -711,7 +711,7 @@ export function ChecklistPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="The sentence under each site is what techs see. A blank number with no instruction says Check. Fill if low.">Order thresholds</Title>
       {item ? (
         <Card>
@@ -847,7 +847,7 @@ export function PracticeResetPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="One person at a time. This does not wipe everyone's practice data, and it does not touch live visits.">
         Reset one person's practice
       </Title>
@@ -952,7 +952,7 @@ export function AccessPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Codes are stored here for signed-in staff at that site. They are not part of the app install.">Site access</Title>
       <p className="mb-4 text-sm text-stone-600">
         Record that someone holds a paper pass, and print the pass outside the app.
@@ -1039,7 +1039,7 @@ export function OffboardingPage() {
   }
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Reminders only. A code value is never written on a task.">Offboarding reminders</Title>
       <div className="grid gap-3">
         {(tasks.data ?? []).map((task) => (

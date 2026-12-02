@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { formatTorontoTime, formatWhen } from "../lib/dates";
 import { findDuplicateClusters, type SessionDupRow } from "../lib/duplicateSessions";
 import { createPendingGate, runPending } from "../lib/pendingAction";
 import { durationLabel, durationMinutes } from "../lib/timeRange";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Screen, Title } from "../ui";
+import { BackLink, Button, Card, ErrorText, Screen, Title } from "../ui";
 
 type Named = { short_name?: string; goes_by?: string } | { short_name?: string; goes_by?: string }[] | null;
 
@@ -69,7 +68,7 @@ export function DuplicateSessionsPage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Preview first. Nothing is deleted — duplicates are voided so hours are not counted twice.">
         Duplicate visits
       </Title>

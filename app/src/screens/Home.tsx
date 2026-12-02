@@ -8,7 +8,7 @@ import { addDays, parseClock, previousMwf, visitStatus } from "../lib/due";
 import { inPractice } from "../lib/access";
 import { type CoverageRow } from "../lib/coverage";
 import { opsBoardCounts, sumOnHand } from "../lib/opsDashboard";
-import { turnedOff } from "../lib/rpcError";
+import { missingRelation } from "../lib/rpcError";
 import {
   formatPlanDay,
   nextServiceShifts,
@@ -61,8 +61,8 @@ export function HomePage() {
           ? null
           : ((coverage.data ?? []) as (CoverageRow & { is_sandbox: boolean })[]),
         milkSkuId: milkSku.error || !milkSku.data ? null : (milkSku.data.id as string),
-        coverageMissing: turnedOff(coverage.error as { message?: string } | null, "schedule_overrides"),
-        flagsMissing: turnedOff(flags.error as { message?: string } | null, "stock_flags"),
+        coverageMissing: missingRelation(coverage.error as { message?: string } | null, "schedule_overrides"),
+        flagsMissing: missingRelation(flags.error as { message?: string } | null, "stock_flags"),
       };
     },
   });

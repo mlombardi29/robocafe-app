@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { formatTorontoTime, formatWhen, instantOnTorontoDay } from "../lib/dates";
 import { durationLabel, durationMinutes } from "../lib/timeRange";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Field, Screen, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, inputClass } from "../ui";
 import type { Snapshot } from "../lib/types";
 
 type Named = { short_name?: string; goes_by?: string } | { short_name?: string; goes_by?: string }[] | null;
@@ -114,7 +114,7 @@ export function HistoryVisitPage() {
   if (query.error || !query.data) {
     return (
       <Screen>
-        <Link to="/history" className="text-sm font-semibold text-[var(--accent)]">Past visits</Link>
+        <BackLink to="/history">Past visits</BackLink>
         <ErrorText>{query.error instanceof Error ? query.error.message : "Visit not found."}</ErrorText>
       </Screen>
     );
@@ -167,7 +167,7 @@ export function HistoryVisitPage() {
 
   return (
     <Screen>
-      <Link to="/history" className="text-sm font-semibold text-[var(--accent)]">Past visits</Link>
+      <BackLink to="/history">Past visits</BackLink>
       <h1 className="mt-2 text-3xl font-semibold">View servicing</h1>
       <p className="text-stone-600">
         {person?.goes_by ? `${person.goes_by} · ` : ""}{site?.short_name ?? "Visit"} · {session.service_date}

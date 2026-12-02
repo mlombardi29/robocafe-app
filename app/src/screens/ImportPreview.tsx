@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { SYNTHETIC_CATALOGUE, previewCatalogue } from "../lib/cataloguePreview";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Screen, Title } from "../ui";
+import { BackLink, Button, Card, ErrorText, Screen, Title } from "../ui";
 
 export function ImportPreviewPage() {
   const [csv, setCsv] = useState(SYNTHETIC_CATALOGUE);
@@ -28,7 +27,7 @@ export function ImportPreviewPage() {
   }
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="Preview only. Nothing is written to stock, sites, or KC Manager.">Catalogue preview</Title>
       <textarea className="min-h-40 w-full rounded-2xl border border-stone-200 p-3 text-sm" value={csv} onChange={(event) => { setCsv(event.target.value); setShown(false); }} />
       <Button className="mt-3" onClick={() => setShown(true)}>Preview</Button>

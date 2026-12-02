@@ -8,7 +8,7 @@ import { torontoNow } from "../lib/dates";
 import { formatPlanDay, upcomingServiceDays, type PlanSite, type ShowDay } from "../lib/homePlan";
 import { turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Screen, Title, inputClass } from "../ui";
 import { CoveragePage } from "./Coverage";
 import { HistoryPage } from "./History";
 
@@ -169,7 +169,7 @@ export function WeeklySchedulePage() {
 
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="The same person each week. Coverage is a one-day change and stays on its own page.">Weekly schedule</Title>
       {days.isLoading ? <p className="text-stone-600">Loading…</p> : null}
       <Card>

@@ -98,3 +98,8 @@ export function toWarehouseRow(input: WarehouseRowInput): WarehouseRow {
 export function dupontGlanceStatus(rows: { reorder: boolean }[]): "ok" | "reorder" {
   return rows.some((row) => row.reorder) ? "reorder" : "ok";
 }
+
+/** The low-stock warning stays up until the count is fixed or something is on the way. */
+export function warehouseWarningVisible(reorder: boolean, onTheWay: number): boolean {
+  return reorder && onTheWay <= 0;
+}
