@@ -11,8 +11,8 @@ import { milkCleanRunning, milkStepLocks } from "../lib/milkLock";
 import { TIMER_DONE_LABEL } from "../lib/buttonStyles";
 import { checklistCardsClass, checklistStackClass } from "../lib/checklistLayout";
 import { completionsNotQueued, keptVisitTimes, unsyncedCompletions, type CompletionWrite } from "../lib/queue";
-import { CLOCK_OUT_SAVED, COMPLETE_QUEUED, SUCCESS_TOAST_MS, completeFollowUp, successToast, unfinishedRequired, visibleEndNotice, type EndNotice } from "../lib/serviceFlow";
-import { enqueue, enqueueAndFlush, flushQueue, forgetVisit, readQueue, rememberVisit, stableKey, startFreshPractice } from "../lib/sync";
+import { CLOCK_OUT_SAVED, COMPLETE_QUEUED, SUCCESS_TOAST_MS, completeFollowUp, pauseButtonLabel, successToast, unfinishedRequired, visibleEndNotice, type EndNotice } from "../lib/serviceFlow";
+import { enqueue, enqueueAndFlush, flushQueue, forgetVisit, readQueue, rememberVisit, resumeVisit, stableKey, startFreshPractice } from "../lib/sync";
 import { supabase } from "../lib/supabase";
 import type { SnapItem, Snapshot } from "../lib/types";
 import { photoAuditRequiredBySnapshot } from "../lib/opsRules";
@@ -298,6 +298,33 @@ export function ServicePage() {
         kind: "error",
         iso: end,
         detail: err instanceof Error ? err.message : "End time was not saved.",
+      });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function resumeNow() {
+    const id = sessionId ?? query.data?.session?.id;
+    if (!id) return;
+    setBusy("end");
+    setError("");
+    try {
+      const result = await resumeVisit(id);
+      if (!result.ok) {
+        setEndNotice({ kind: "error", iso: pausedAt ?? new Date().toISOString(), detail: result.error ?? "Could not resume." });
+        return;
+      }
+      clockRef.current = { ...clockRef.current, pausedAt: null };
+      setPausedAt(null);
+      await persist(rowsForSession(id), { sessionId: id, pausedAt: null });
+      setEndNotice(null);
+      await queryClient.invalidateQueries({ queryKey: ["service", siteId] });
+    } catch (err) {
+      setEndNotice({
+        kind: "error",
+        iso: pausedAt ?? new Date().toISOString(),
+        detail: err instanceof Error ? err.message : "Could not resume.",
       });
     } finally {
       setBusy("");
@@ -747,7 +774,7 @@ export function ServicePage() {
       <div className="fixed inset-x-0 z-30 mx-auto w-full max-w-[480px] px-4" style={{ bottom: "var(--nav-stack)" }}>
         {toast ? (
           <p className="mb-2 rounded-2xl bg-amber-100 px-3 py-3 text-base font-semibold text-stone-900 shadow-sm ring-1 ring-amber-300" aria-live="polite">
-            {toast.kind === "saved" ? `Paused. Clock-out saved at ${formatTorontoTime(toast.iso)}. ${CLOCK_OUT_SAVED} Resume it from Home.` : null}
+            {toast.kind === "saved" ? `Paused. Clock-out saved at ${formatTorontoTime(toast.iso)}. ${CLOCK_OUT_SAVED}` : null}
             {toast.kind === "queued"
               ? `Saved on this phone (${formatWhen(toast.iso)}). It will sync when you are online.`
               : null}
@@ -764,8 +791,8 @@ export function ServicePage() {
               Complete servicing
             </Button>
             <div className="grid grid-cols-2 gap-2">
-              <Button tone={pausedAt ? "neutralOn" : "neutral"} className="shadow-lg" disabled={busy === "end"} aria-pressed={Boolean(pausedAt)} onClick={() => void endNow()}>
-                Pause servicing
+              <Button tone={pausedAt ? "neutralOn" : "neutral"} className="shadow-lg" disabled={busy === "end"} aria-pressed={Boolean(pausedAt)} onClick={() => void (pausedAt ? resumeNow() : endNow())}>
+                {pauseButtonLabel(pausedAt)}
               </Button>
               <Button tone={leaveAsk ? "neutralOn" : "neutral"} className="shadow-lg" disabled={busy === "abandon"} aria-pressed={leaveAsk} onClick={() => { setLeaveError(""); setEndNotice((current) => (successToast(current) ? null : current)); setLeaveAsk(true); }}>
                 Incomplete today

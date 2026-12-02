@@ -3,6 +3,7 @@ import {
   assessFreshStart,
   freshStartErrorMessage,
   queuedVisitId,
+  withoutQueuedPause,
   withoutRetiredVisit,
 } from "./freshPractice";
 import type { CompletionWrite } from "./queue";
@@ -114,6 +115,32 @@ async function runFreshPractice(retiredId: string, newId: string, start: string)
   const queued = await readQueue();
   await set(QUEUE, withoutRetiredVisit(queued, retiredId));
   return { ok: true, message: "", sessionId };
+}
+
+/** Clear the clock-out with the same update pause uses. A failed update keeps any queued pause. */
+export function resumeVisit(sessionId: string): Promise<{ ok: boolean; error: string | null }> {
+  return exclusive(() => runResume(sessionId));
+}
+
+async function runResume(sessionId: string): Promise<{ ok: boolean; error: string | null }> {
+  const queued = await readQueue();
+  await set(QUEUE, withoutQueuedPause(queued, sessionId));
+  try {
+    const { data, error } = await supabase
+      .from("service_sessions")
+      .update({ end_at: null })
+      .eq("id", sessionId)
+      .select("id");
+    const outcome = outcomeFromEndUpdate(data ?? null, error?.message ?? null);
+    if (!outcome.ok) {
+      await set(QUEUE, queued);
+      return { ok: false, error: outcome.message };
+    }
+    return { ok: true, error: null };
+  } catch (err) {
+    await set(QUEUE, queued);
+    return { ok: false, error: err instanceof Error ? err.message : "Could not resume." };
+  }
 }
 
 export function flushQueue(): Promise<FlushResult> {

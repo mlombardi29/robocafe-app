@@ -10,6 +10,7 @@ import {
   isDupontStock,
   showsUnitSwitch,
   toBaseCount,
+  groupWarehouseRows,
   toWarehouseRow,
   warehouseReorderSignal,
   warehouseWarningVisible,
@@ -73,6 +74,26 @@ describe("stock glance", () => {
       { source: "grocery", category: "Milk", name: "2% milk" },
     ].filter((row) => isDupontStock(row.source));
     expect(rows.map((row) => row.name)).toEqual(["Latex gloves", "Decaf Espresso beans"]);
+  });
+
+  it("groups Dupont items by category, with empty then low then the rest", () => {
+    const rows = [
+      { name: "Espresso beans", category: "Coffee", onHand: 1, reorder: true },
+      { name: "16 oz cold cups", category: "Cups", onHand: 0, reorder: true },
+      { name: "Lids", category: "Cups", onHand: 2000, reorder: false },
+      { name: "12 oz hot cups", category: " Cups ", onHand: 400, reorder: true },
+      { name: "Latex gloves", category: "Cleaning", onHand: 3, reorder: false },
+      { name: "Mystery", category: "  ", onHand: 0, reorder: false },
+    ];
+    const all = groupWarehouseRows(rows, "");
+    expect(all.map((section) => section.category)).toEqual(["Cleaning", "Coffee", "Cups", "Uncategorised"]);
+    expect(all.find((section) => section.category === "Cups")?.rows.map((row) => row.name)).toEqual([
+      "16 oz cold cups",
+      "12 oz hot cups",
+      "Lids",
+    ]);
+    expect(groupWarehouseRows(rows, "Coffee").map((section) => section.rows.map((row) => row.name))).toEqual([["Espresso beans"]]);
+    expect(groupWarehouseRows(rows, "Uncategorised")[0]?.rows.map((row) => row.name)).toEqual(["Mystery"]);
   });
 
   it("hides the warehouse warning once something is on the way", () => {

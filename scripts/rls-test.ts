@@ -240,6 +240,39 @@ async function main() {
   }
   assert(locked, "tech changed a submitted time");
 
+  const resumeId = "99999999-9999-4999-8999-999999999999";
+  await asUser(TECH, `select public.start_session('${resumeId}', '${sinai}', '2026-12-02T14:00:00Z')`);
+  const paused = await asUser<{ id: string }>(
+    TECH,
+    `update public.service_sessions set end_at = '2026-12-02T15:00:00Z' where id = '${resumeId}' returning id`,
+  );
+  assert(paused.rows.length === 1, "the visit owner could not pause");
+  const resumed = await asUser<{ id: string }>(
+    TECH,
+    `update public.service_sessions set end_at = null where id = '${resumeId}' returning id`,
+  );
+  assert(resumed.rows.length === 1, "the visit owner could not resume");
+  const cleared = await db.query<{ end_at: string | null }>(`select end_at from public.service_sessions where id = '${resumeId}'`);
+  assert(cleared.rows[0]?.end_at == null, "resume left a clock-out time");
+  const otherPaused = await asUser<{ id: string }>(
+    OTHER,
+    `update public.service_sessions set end_at = '2026-12-02T16:00:00Z' where id = '${resumeId}' returning id`,
+  );
+  assert(otherPaused.rows.length === 0, "another tech changed this visit's clock-out");
+  const beforeSubmitted = await db.query<{ end_at: string | null }>(
+    "select end_at::text from public.service_sessions where id = '66666666-6666-4666-8666-666666666666'",
+  );
+  const submittedResume = await asUser<{ id: string }>(
+    TECH,
+    "update public.service_sessions set end_at = null where id = '66666666-6666-4666-8666-666666666666' returning id",
+  );
+  const afterSubmitted = await db.query<{ end_at: string | null }>(
+    "select end_at::text from public.service_sessions where id = '66666666-6666-4666-8666-666666666666'",
+  );
+  assert(submittedResume.rows.length === 0, "a submitted visit could be resumed");
+  assert(afterSubmitted.rows[0]?.end_at === beforeSubmitted.rows[0]?.end_at, "a submitted visit lost its clock-out");
+  await db.exec(`update public.service_sessions set status = 'completed', submitted_at = now() where id = '${resumeId}'`);
+
   const sensorSinai = await db.query<{ details: string; status: string }>(`
     select i.details, i.status
     from public.checklist_items i

@@ -21,6 +21,11 @@ export function withoutRetiredVisit<T extends QueuedVisit>(queue: T[], retiredId
   return queue.filter((job) => queuedVisitId(job) !== retiredId);
 }
 
+/** Drop a queued clock-out for one visit. Completions and other visits stay. */
+export function withoutQueuedPause<T extends QueuedVisit>(queue: T[], sessionId: string): T[] {
+  return queue.filter((job) => !(job.kind === "end" && job.id === sessionId));
+}
+
 /**
  * Sync must succeed before the old visit is set aside.
  * A timer on its own is not a reason to write Done.
