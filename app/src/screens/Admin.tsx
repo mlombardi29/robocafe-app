@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
+import { SITES_KEY } from "../lib/queryKeys";
 import { inPractice } from "../lib/access";
 import { correctionGlance } from "../lib/correctionGlance";
 import { type CoverageRow } from "../lib/coverage";
@@ -224,7 +225,7 @@ async function callAdmin(body: Record<string, unknown>) {
 }
 
 export function AddPersonPage({ preview = false, previewSites = [] as SiteRow[] }: { preview?: boolean; previewSites?: SiteRow[] }) {
-  const sites = useQuery({ queryKey: ["sites-admin"], enabled: !preview, queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, enabled: !preview, queryFn: loadSites });
   const list = preview ? previewSites : (sites.data ?? []).filter((site) => !site.is_sandbox);
   const [fullName, setFullName] = useState("");
   const [goesBy, setGoesBy] = useState("");
@@ -617,7 +618,7 @@ export function ShowsPage() {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const sites = useQuery({ queryKey: ["sites-admin"], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const rbc = (sites.data ?? []).find((site) => site.cadence === "show_days" && site.is_sandbox === (profile?.mode === "practice"));
 
   async function save() {
@@ -675,7 +676,7 @@ export function ChecklistPage() {
       return data ?? [];
     },
   });
-  const sites = useQuery({ queryKey: ["sites-admin"], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const [itemId, setItemId] = useState<string | null>(null);
   const settings = useQuery({
     queryKey: ["item-settings", itemId],
@@ -871,7 +872,7 @@ export function AccessPage() {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const sites = useQuery({ queryKey: ["sites-admin"], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const people = useQuery({
     queryKey: ["people"],
     queryFn: async () => {

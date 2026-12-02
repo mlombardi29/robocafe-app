@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatQty } from "../lib/packEntry";
-import { locationStatusLabel, naturalAmount, warehouseWarningVisible, type WarehouseRow } from "../lib/stockGlance";
+import { countUnits, locationStatusLabel, naturalAmount, showsUnitSwitch, toBaseCount, warehouseWarningVisible, type WarehouseRow } from "../lib/stockGlance";
 import { Button, inputClass } from "../ui";
 
 export type LocationGlance = { id: string; name: string; status: "ok" | "low" | "out" };
@@ -53,11 +53,12 @@ export function StockGlanceView({
   );
 }
 
-function actionTitle(action: StockAction): string {
-  if (action === "recount") return "On hand now";
-  if (action === "take") return "How many you took";
-  if (action === "add") return "How many you added";
-  return "How many are on the way";
+function actionTitle(action: StockAction, unit: string): string {
+  const inUnit = `in ${unit}`;
+  if (action === "recount") return `On hand now, ${inUnit}`;
+  if (action === "take") return `How many you took, ${inUnit}`;
+  if (action === "add") return `How many you added, ${inUnit}`;
+  return `How many are on the way, ${inUnit}`;
 }
 
 function saveLabel(action: StockAction): string {
@@ -74,6 +75,7 @@ export function WarehouseListView({
   busyId,
   onAction,
   onReceive,
+  onCancel,
 }: {
   rows: WarehouseRow[];
   orders: OpenOrder[];
@@ -81,6 +83,7 @@ export function WarehouseListView({
   busyId: string;
   onAction: (action: StockAction, skuId: string, qty: number) => Promise<void>;
   onReceive: (orderId: string) => Promise<void>;
+  onCancel: (orderId: string) => Promise<void>;
 }) {
   return (
     <div className="grid gap-3">
@@ -94,6 +97,7 @@ export function WarehouseListView({
           busyId={busyId}
           onAction={onAction}
           onReceive={onReceive}
+          onCancel={onCancel}
         />
       ))}
       {rows.length === 0 ? <p className="text-stone-600">No warehouse items.</p> : null}
@@ -108,6 +112,7 @@ function WarehouseItem({
   busyId,
   onAction,
   onReceive,
+  onCancel,
 }: {
   row: WarehouseRow;
   orders: OpenOrder[];
@@ -115,19 +120,38 @@ function WarehouseItem({
   busyId: string;
   onAction: (action: StockAction, skuId: string, qty: number) => Promise<void>;
   onReceive: (orderId: string) => Promise<void>;
+  onCancel: (orderId: string) => Promise<void>;
 }) {
+  const units = countUnits(row.packs, row.baseUnit);
   const [panel, setPanel] = useState<StockAction | null>(null);
+  const [unitIndex, setUnitIndex] = useState(0);
   const [qty, setQty] = useState("");
   const [localError, setLocalError] = useState("");
+  const [cancelId, setCancelId] = useState<string | null>(null);
   const onTheWay = orders.reduce((sum, order) => sum + Number(order.qtyBase), 0);
   const warning = warehouseWarningVisible(row.reorder, onTheWay);
-  const unit = (row.baseUnit ?? "").trim() || "units";
+  const unit = units[unitIndex] ?? units[0]!;
+  const baseName = units[0]?.name ?? "units";
   const busy = Boolean(busyId);
+  const canSwitch = showsUnitSwitch(units);
 
   function open(next: StockAction) {
     setPanel(next);
+    setUnitIndex(0);
     setLocalError("");
-    setQty(next === "recount" ? formatQty(row.onHand) : formatQty(row.step.perBase));
+    const base = units[0] ?? { name: baseName, perBase: 1 };
+    setQty(next === "recount" ? formatQty(row.onHand / base.perBase) : formatQty(1));
+  }
+
+  function chooseUnit(nextIndex: number) {
+    const next = units[nextIndex];
+    if (!next) return;
+    const amount = Number(qty);
+    if (Number.isFinite(amount)) {
+      const base = amount * unit.perBase;
+      setQty(formatQty(base / next.perBase));
+    }
+    setUnitIndex(nextIndex);
   }
 
   async function save() {
@@ -139,7 +163,7 @@ function WarehouseItem({
     if (!panel) return;
     setLocalError("");
     try {
-      await onAction(panel, row.skuId, amount);
+      await onAction(panel, row.skuId, toBaseCount(amount, unit.perBase));
       setPanel(null);
     } catch {
       /* The page shows the database message. */
@@ -173,8 +197,22 @@ function WarehouseItem({
       </div>
       {panel ? (
         <div className="mt-3">
+          {canSwitch ? (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {units.map((choice, index) => (
+                <button
+                  key={`${choice.name}-${choice.perBase}`}
+                  type="button"
+                  className={`min-h-10 rounded-xl px-3 text-sm font-semibold ${index === unitIndex ? "bg-[var(--accent)] text-white" : "bg-stone-100 text-stone-800"}`}
+                  onClick={() => chooseUnit(index)}
+                >
+                  {choice.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-stone-600">{actionTitle(panel)}</span>
+            <span className="mb-1 block text-sm font-medium text-stone-600">{panel ? actionTitle(panel, unit.name) : ""}</span>
             <input
               className={inputClass}
               inputMode="decimal"
@@ -182,8 +220,8 @@ function WarehouseItem({
               onChange={(event) => setQty(event.target.value)}
             />
           </label>
-          {row.step.perBase > 1 ? (
-            <p className="mt-1 text-sm text-stone-600">1 {row.step.name} = {formatQty(row.step.perBase)} {unit}</p>
+          {unit.perBase > 1 ? (
+            <p className="mt-1 text-sm text-stone-600">1 {unit.name} = {formatQty(unit.perBase)} {baseName}</p>
           ) : null}
           {panel === "order" ? <p className="mt-1 text-sm text-stone-600">On hand stays the same.</p> : null}
           {localError ? <p className="mt-1 text-sm text-red-700">{localError}</p> : null}
@@ -193,11 +231,33 @@ function WarehouseItem({
         </div>
       ) : null}
       {orders.map((order) => (
-        <div key={order.id} className="mt-3 flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-stone-700">On the way · {naturalAmount(order.qtyBase, row.packs, row.baseUnit)}</p>
-          <Button tone="quiet" disabled={busy} onClick={() => void onReceive(order.id)}>
-            {busyId === `receive:${order.id}` ? "Saving…" : "Received"}
-          </Button>
+        <div key={order.id} className="mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-stone-700">On the way · {naturalAmount(order.qtyBase, row.packs, row.baseUnit)}</p>
+            <Button tone="quiet" disabled={busy} onClick={() => void onReceive(order.id)}>
+              {busyId === `receive:${order.id}` ? "Saving…" : "Received"}
+            </Button>
+          </div>
+          {cancelId === order.id ? (
+            <div className="mt-2 rounded-2xl bg-stone-50 p-3">
+              <p className="text-sm text-stone-700">Cancel this order? On hand stays the same.</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Button tone="quiet" disabled={busy} onClick={() => setCancelId(null)}>Keep it</Button>
+                <Button disabled={busy} onClick={() => void onCancel(order.id)}>
+                  {busyId === `cancel:${order.id}` ? "Saving…" : "Cancel order"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="mt-2 min-h-10 text-sm font-semibold text-[var(--accent)]"
+              disabled={busy}
+              onClick={() => setCancelId(order.id)}
+            >
+              Cancel
+            </button>
+          )}
         </div>
       ))}
     </section>

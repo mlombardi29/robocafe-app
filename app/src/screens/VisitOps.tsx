@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { trainingContent } from "../content/trainingContent";
 import { useAuth } from "../auth";
-import { loadSites } from "../data";
+import { loadActiveSkus, loadSites } from "../data";
+import { SITES_KEY, SKUS_KEY } from "../lib/queryKeys";
 import { NOT_TURNED_ON, STOCK_FLAGS_NOT_ON, missingRelation, turnedOff } from "../lib/rpcError";
 import { driveFileIdOk, sha256Hex } from "../../../supabase/functions/_shared/driveRelay";
 import { dupontOnHandFor, suggestedPickupQty } from "../lib/opsDashboard";
@@ -16,7 +17,6 @@ import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } f
 import { SkuPickList } from "./SkuPickList";
 
 type FlagRow = { id: string; site_id: string; sku_id: string | null; status: "low" | "out"; resolved_at: string | null };
-type SkuRow = { id: string; name: string; base_unit: string | null; category: string | null; subcategory: string | null; source: string | null; is_sandbox: boolean };
 type SiteSku = { site_id: string; sku_id: string; target_level: number | null; kc_max: number | null; kc_warn: number | null };
 type ShotRow = {
   id: string;
@@ -85,12 +85,8 @@ export function FlagButtons({ siteId, skuId }: { siteId: string; skuId: string }
 export function SiteGuidance({ siteId }: { siteId: string }) {
   const flags = useOpenFlags(siteId);
   const skus = useQuery({
-    queryKey: ["sku-sources"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("skus").select("id, name, base_unit, source, is_sandbox");
-      if (error) throw new Error(error.message);
-      return (data ?? []) as SkuRow[];
-    },
+    queryKey: SKUS_KEY,
+    queryFn: loadActiveSkus,
   });
   const levels = useQuery({
     queryKey: ["site-skus", siteId],
@@ -145,12 +141,8 @@ export function VisitOps({
 }) {
   const flags = useOpenFlags(siteId);
   const skus = useQuery({
-    queryKey: ["sku-sources"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("skus").select("id, name, base_unit, source, is_sandbox");
-      if (error) throw new Error(error.message);
-      return (data ?? []) as SkuRow[];
-    },
+    queryKey: SKUS_KEY,
+    queryFn: loadActiveSkus,
   });
   const names = new Map((skus.data ?? []).map((row) => [row.id, row.name]));
   return (
@@ -289,12 +281,8 @@ function KcPanel({ siteId, sessionId, doneSkuIds }: { siteId: string; sessionId:
     },
   });
   const skus = useQuery({
-    queryKey: ["sku-sources"],
-    queryFn: async () => {
-      const { data, error: queryError } = await supabase.from("skus").select("id, name, base_unit, source, is_sandbox");
-      if (queryError) throw new Error(queryError.message);
-      return (data ?? []) as SkuRow[];
-    },
+    queryKey: SKUS_KEY,
+    queryFn: loadActiveSkus,
   });
   if (!sessionId) return null;
   if (missingTable(settings.error)) return null;
@@ -349,14 +337,10 @@ function KcPanel({ siteId, sessionId, doneSkuIds }: { siteId: string; sessionId:
 
 export function FlagStockPanel() {
   const { profile } = useAuth();
-  const sites = useQuery({ queryKey: ["sites", profile?.id, profile?.mode], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const skus = useQuery({
-    queryKey: ["sku-sources"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("skus").select("id, name, base_unit, category, subcategory, source, is_sandbox").eq("active", true);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as SkuRow[];
-    },
+    queryKey: SKUS_KEY,
+    queryFn: loadActiveSkus,
   });
   const [siteId, setSiteId] = useState("");
   const [skuId, setSkuId] = useState("");
@@ -422,15 +406,8 @@ export function PickupPage() {
   const keys = useRef<Record<string, string>>({});
   const flags = useOpenFlags(siteId);
   const skus = useQuery({
-    queryKey: ["sku-sources"],
-    queryFn: async () => {
-      const { data, error: queryError } = await supabase
-        .from("skus")
-        .select("id, name, base_unit, category, subcategory, source, is_sandbox")
-        .eq("active", true);
-      if (queryError) throw new Error(queryError.message);
-      return (data ?? []) as SkuRow[];
-    },
+    queryKey: SKUS_KEY,
+    queryFn: loadActiveSkus,
   });
   const levels = useQuery({
     queryKey: ["pickup-levels", siteId],

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
+import { SITES_KEY } from "../lib/queryKeys";
 import { inPractice } from "../lib/access";
 import { canCancelCoverage, canClaimCoverage, coverageLabel, openCoverage, type CoverageRow } from "../lib/coverage";
 import { torontoNow } from "../lib/dates";
@@ -23,7 +24,7 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
 
-  const sites = useQuery({ queryKey: ["sites-coverage"], queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
   const people = useQuery({
     queryKey: ["people-coverage"],
     queryFn: async () => {

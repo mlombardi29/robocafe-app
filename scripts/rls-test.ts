@@ -1173,7 +1173,7 @@ async function main() {
   assert(afterTitle.rows[0].title === beforeTitle, "a template edit changed an open visit snapshot");
 
   // Trip pay is applied after the earlier checks. 0017 sets UofT hours, which those checks still expect to be unset.
-  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql"]) {
+  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql"]) {
     await db.exec(readFileSync(resolve(root, "supabase/migrations", file), "utf8"));
   }
 
@@ -1511,6 +1511,26 @@ async function main() {
     where sku_id = '${oat.rows[0].id}' and location = 'dupont' and is_sandbox = true
   `);
   assert(Number(still.rows[0].on_hand) === 6, "receiving the same order twice changed on hand again");
+
+  const beforeCancel = await db.query<{ n: number }>(`select count(*)::int as n from public.inventory_tx where sku_id = '${oat.rows[0].id}'`);
+  await asUser(ADMIN, `select public.record_warehouse_order('${oat.rows[0].id}', 6, 'mistake', '${crypto.randomUUID()}'::uuid)`);
+  const mistaken = await db.query<{ id: string }>(`
+    select id from public.warehouse_orders
+    where sku_id = '${oat.rows[0].id}' and status = 'en_route'
+    order by created_at desc
+    limit 1
+  `);
+  await asUser(ADMIN, `select public.cancel_warehouse_order('${mistaken.rows[0].id}')`);
+  await asUser(ADMIN, `select public.cancel_warehouse_order('${mistaken.rows[0].id}')`);
+  const cancelled = await db.query<{ status: string }>(`select status from public.warehouse_orders where id = '${mistaken.rows[0].id}'`);
+  const afterCancel = await db.query<{ n: number }>(`select count(*)::int as n from public.inventory_tx where sku_id = '${oat.rows[0].id}'`);
+  assert(cancelled.rows[0]?.status === "cancelled", "the order was not cancelled");
+  assert(afterCancel.rows[0].n === beforeCancel.rows[0].n, "cancelling an order changed on hand");
+  assert(
+    await errorIncludes(ADMIN, `select public.receive_warehouse_order('${mistaken.rows[0].id}', '${crypto.randomUUID()}'::uuid)`, "not on the way"),
+    "a cancelled order was received",
+  );
+
   await db.exec(`update public.people set mode = 'live' where id = '${ADMIN}'`);
 
   console.log("RLS checks passed");

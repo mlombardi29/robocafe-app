@@ -18,6 +18,17 @@ export function Screen({ children, className = "" }: { children: ReactNode; clas
   return <div className={`mx-auto min-h-screen w-full max-w-[480px] px-4 pb-[calc(var(--nav-stack)+11rem)] pt-4 ${className}`}>{children}</div>;
 }
 
+export function PageSkeleton() {
+  return (
+    <div className="grid gap-3" aria-hidden="true">
+      <div className="h-9 w-40 animate-pulse rounded-2xl bg-stone-200" />
+      <div className="h-28 animate-pulse rounded-3xl bg-stone-200" />
+      <div className="h-28 animate-pulse rounded-3xl bg-stone-200" />
+      <div className="h-16 animate-pulse rounded-2xl bg-stone-200" />
+    </div>
+  );
+}
+
 export function PracticeBanner({ show }: { show: boolean }) {
   if (!show) return null;
   return (

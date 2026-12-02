@@ -9,6 +9,7 @@ import { inPractice } from "../lib/access";
 import { type CoverageRow } from "../lib/coverage";
 import { opsBoardCounts, sumOnHand } from "../lib/opsDashboard";
 import { missingRelation } from "../lib/rpcError";
+import { SITES_KEY } from "../lib/queryKeys";
 import {
   formatPlanDay,
   nextServiceShifts,
@@ -19,13 +20,13 @@ import {
 } from "../lib/homePlan";
 import { BUY_MILK_HINT, MILK_2PCT_LEGACY_ID, buyMilkOnTheWay } from "../lib/stockRules";
 import { supabase } from "../lib/supabase";
-import { ErrorText, Screen, Title } from "../ui";
+import { ErrorText, PageSkeleton, Screen, Title } from "../ui";
 
 export function HomePage() {
   const { profile } = useAuth();
   const clock = torontoNow();
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
-  const sites = useQuery({ queryKey: ["sites", profile?.id, profile?.mode], enabled: Boolean(profile), queryFn: loadSites });
+  const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
   const showsQuery = useQuery({
     queryKey: ["shows", clock.today],
     enabled: Boolean(profile),
@@ -213,7 +214,7 @@ export function TodayView({
   return (
     <Screen>
       <Title sub={dateLabel}>Today</Title>
-      {loading ? <p className="text-stone-600">Loading sites…</p> : null}
+      {loading ? <PageSkeleton /> : null}
       {empty ? <p className="text-stone-600">No sites for this mode yet.</p> : null}
       {outstanding.length > 0 ? (
         <div className="grid gap-3">

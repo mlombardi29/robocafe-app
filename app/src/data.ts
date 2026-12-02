@@ -43,6 +43,53 @@ export async function loadSites(): Promise<SiteRow[]> {
   return asSiteRows(base.data ?? []);
 }
 
+export type CatalogueSku = {
+  id: string;
+  name: string;
+  base_unit: string | null;
+  category: string | null;
+  subcategory: string | null;
+  source: string | null;
+  reorder_threshold: number | null;
+  target_level: number | null;
+  phase_out: boolean | null;
+  notes: string | null;
+  is_sandbox: boolean;
+};
+
+/** One item list for stock, flags, and setup. Extra columns are ignored by screens that do not use them. */
+export async function loadActiveSkus(): Promise<CatalogueSku[]> {
+  const full = await supabase
+    .from("skus")
+    .select("id, name, base_unit, category, subcategory, source, reorder_threshold, target_level, phase_out, notes, is_sandbox")
+    .eq("active", true)
+    .order("name");
+  if (!full.error) return (full.data ?? []) as CatalogueSku[];
+  if (!/target_level|phase_out|notes|schema cache|does not exist/i.test(full.error.message)) {
+    throw new Error(full.error.message);
+  }
+  const base = await supabase
+    .from("skus")
+    .select("id, name, base_unit, category, subcategory, source, reorder_threshold, is_sandbox")
+    .eq("active", true)
+    .order("name");
+  if (base.error) throw new Error(base.error.message);
+  return ((base.data ?? []) as CatalogueSku[]).map((row) => ({
+    ...row,
+    target_level: row.target_level ?? null,
+    phase_out: row.phase_out ?? false,
+    notes: row.notes ?? null,
+    category: row.category ?? null,
+    subcategory: row.subcategory ?? null,
+  }));
+}
+
+export async function loadSkuPacks(): Promise<{ id: string; sku_id: string; name: string; per_base: number; is_sandbox: boolean }[]> {
+  const { data, error } = await supabase.from("sku_packs").select("id, sku_id, name, per_base, is_sandbox");
+  if (error) return [];
+  return (data ?? []) as { id: string; sku_id: string; name: string; per_base: number; is_sandbox: boolean }[];
+}
+
 export async function loadShowDays(from: string) {
   const { data, error } = await supabase
     .from("show_days")
