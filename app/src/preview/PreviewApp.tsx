@@ -240,7 +240,7 @@ function ToastPreview() {
       <div className="fixed inset-x-0 z-30 mx-auto w-full max-w-[480px] px-4" style={{ bottom: "var(--nav-stack)" }} data-toast={shown ? "visible" : "hidden"}>
         {shown?.kind === "saved" ? (
           <p className="mb-2 rounded-2xl bg-amber-100 px-3 py-3 text-base font-semibold text-stone-900 shadow-sm ring-1 ring-amber-300">
-            Paused. Clock-out saved at 11:45 PM. {CLOCK_OUT_SAVED} Resume it from Home.
+            Paused. Clock-out saved at 11:45 PM. {CLOCK_OUT_SAVED}
           </p>
         ) : null}
       </div>
@@ -679,9 +679,9 @@ const cupPacks = [
 const oatPacks = [{ name: "box", perBase: 6 }];
 
 function demoRows() {
-  const oat = toWarehouseRow({ skuId: "oat", name: "Oat milk", baseUnit: "cartons", onHand: 6, reorderBelow: 12, packs: oatPacks });
-  const cups = toWarehouseRow({ skuId: "cups", name: "12 oz hot cups", baseUnit: "cups", onHand: 0, reorderBelow: 1000, packs: cupPacks });
-  const lids = toWarehouseRow({ skuId: "lids", name: "Lids", baseUnit: "lids", onHand: 2000, reorderBelow: 1000, packs: [{ name: "box", perBase: 1000 }] });
+  const oat = toWarehouseRow({ skuId: "oat", name: "Oat milk", baseUnit: "cartons", category: "Milk", onHand: 6, reorderBelow: 12, packs: oatPacks });
+  const cups = toWarehouseRow({ skuId: "cups", name: "12 oz hot cups", baseUnit: "cups", category: "Cups", onHand: 0, reorderBelow: 1000, packs: cupPacks });
+  const lids = toWarehouseRow({ skuId: "lids", name: "Lids", baseUnit: "lids", category: "Cups", onHand: 2000, reorderBelow: 1000, packs: [{ name: "box", perBase: 1000 }] });
   return [oat, cups, lids];
 }
 

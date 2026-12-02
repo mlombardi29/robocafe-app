@@ -17,6 +17,7 @@ type SkuRow = {
   id: string;
   name: string;
   base_unit: string | null;
+  category: string | null;
   source: string | null;
   reorder_threshold: number | null;
   target_level: number | null;
@@ -82,6 +83,7 @@ function warehouseRows(skus: SkuRow[], packs: PackRow[], txs: TxRow[], practice:
         skuId: sku.id,
         name: sku.name,
         baseUnit: sku.base_unit,
+        category: sku.category,
         onHand,
         reorderBelow: sku.reorder_threshold == null ? null : Number(sku.reorder_threshold),
         phaseOut: Boolean(sku.phase_out),

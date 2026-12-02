@@ -30,6 +30,24 @@ export type EndUpdateOutcome = {
   message: string;
 };
 
+export function pauseButtonLabel(pausedAt: string | null): "Pause servicing" | "Resume servicing" {
+  return pausedAt ? "Resume servicing" : "Pause servicing";
+}
+
+/** Resume clears the clock-out only when the same update returns the visit. */
+export function resumeCleared(
+  rows: { id: string }[] | null,
+  errorMessage: string | null,
+): { cleared: boolean; error: string } {
+  const outcome = outcomeFromEndUpdate(rows, errorMessage);
+  if (outcome.ok) return { cleared: true, error: "" };
+  if (outcome.retry) return { cleared: false, error: outcome.message || "Could not resume." };
+  return {
+    cleared: false,
+    error: "Could not resume. This visit may already be submitted, or Practice mode does not match the visit.",
+  };
+}
+
 export function outcomeFromEndUpdate(
   rows: { id: string }[] | null,
   errorMessage: string | null,

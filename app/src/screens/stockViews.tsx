@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatQty } from "../lib/packEntry";
-import { countUnits, locationStatusLabel, naturalAmount, showsUnitSwitch, toBaseCount, warehouseWarningVisible, type WarehouseRow } from "../lib/stockGlance";
+import { listCategories } from "../lib/skuPicker";
+import { UNCATEGORISED, countUnits, groupWarehouseRows, locationStatusLabel, naturalAmount, showsUnitSwitch, toBaseCount, warehouseCategoryName, warehouseWarningVisible, type WarehouseRow } from "../lib/stockGlance";
 import { Button, inputClass } from "../ui";
 
 export type LocationGlance = { id: string; name: string; status: "ok" | "low" | "out" };
@@ -85,22 +86,58 @@ export function WarehouseListView({
   onReceive: (orderId: string) => Promise<void>;
   onCancel: (orderId: string) => Promise<void>;
 }) {
+  const [category, setCategory] = useState("");
+  const categories = useMemo(
+    () => listCategories(rows.map((row) => ({ id: row.skuId, name: row.name, category: row.category }))),
+    [rows],
+  );
+  const hasUncategorised = rows.some((row) => warehouseCategoryName(row.category) === UNCATEGORISED);
+  const sections = useMemo(() => groupWarehouseRows(rows, category), [rows, category]);
+  const chips = hasUncategorised ? [...categories, UNCATEGORISED] : categories;
+
   return (
     <div className="grid gap-3">
       <h2 className="text-xl font-semibold">Dupont</h2>
-      {rows.map((row) => (
-        <WarehouseItem
-          key={row.skuId}
-          row={row}
-          orders={orders.filter((order) => order.skuId === row.skuId)}
-          ordersOff={ordersOff}
-          busyId={busyId}
-          onAction={onAction}
-          onReceive={onReceive}
-          onCancel={onCancel}
-        />
+      {chips.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`min-h-10 rounded-xl px-3 text-sm font-semibold ${category === "" ? "bg-[var(--accent)] text-white" : "bg-stone-100 text-stone-700"}`}
+            onClick={() => setCategory("")}
+          >
+            All
+          </button>
+          {chips.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={`min-h-10 rounded-xl px-3 text-sm font-semibold ${category === name ? "bg-[var(--accent)] text-white" : "bg-stone-100 text-stone-700"}`}
+              onClick={() => setCategory(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {sections.map((section) => (
+        <div key={section.category} className="grid gap-3">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">{section.category}</h3>
+          {section.rows.map((row) => (
+            <WarehouseItem
+              key={row.skuId}
+              row={row}
+              orders={orders.filter((order) => order.skuId === row.skuId)}
+              ordersOff={ordersOff}
+              busyId={busyId}
+              onAction={onAction}
+              onReceive={onReceive}
+              onCancel={onCancel}
+            />
+          ))}
+        </div>
       ))}
       {rows.length === 0 ? <p className="text-stone-600">No warehouse items.</p> : null}
+      {rows.length > 0 && sections.length === 0 ? <p className="text-stone-600">No items in {category}.</p> : null}
     </div>
   );
 }

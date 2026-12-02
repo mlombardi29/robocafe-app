@@ -96,10 +96,50 @@ export function naturalAmount(onHand: number, packs: PackSize[], baseUnit: strin
   return `${wholeLabel} + ${formatQty(remainder)} ${unit}`;
 }
 
+export const UNCATEGORISED = "Uncategorised";
+
+export function warehouseCategoryName(category: string | null | undefined): string {
+  const name = category?.trim();
+  return name ? name : UNCATEGORISED;
+}
+
+/** Empty on-hand first, then a reorder, then everything else. */
+export function warehouseBand(row: { onHand: number; reorder: boolean }): number {
+  if (row.onHand <= 0) return 0;
+  if (row.reorder) return 1;
+  return 2;
+}
+
+export function groupWarehouseRows<T extends { name: string; category?: string | null; onHand: number; reorder: boolean }>(
+  rows: T[],
+  category: string,
+): { category: string; rows: T[] }[] {
+  const chosen = category.trim();
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const name = warehouseCategoryName(row.category);
+    if (chosen && name !== chosen) continue;
+    const list = groups.get(name) ?? [];
+    list.push(row);
+    groups.set(name, list);
+  }
+  return [...groups.entries()]
+    .map(([name, items]) => ({
+      category: name,
+      rows: items.slice().sort((a, b) => warehouseBand(a) - warehouseBand(b) || a.name.localeCompare(b.name)),
+    }))
+    .sort((a, b) => {
+      if (a.category === UNCATEGORISED) return 1;
+      if (b.category === UNCATEGORISED) return -1;
+      return a.category.localeCompare(b.category);
+    });
+}
+
 export type WarehouseRowInput = {
   skuId: string;
   name: string;
   baseUnit: string | null;
+  category?: string | null;
   onHand: number;
   reorderBelow: number | null;
   phaseOut?: boolean;

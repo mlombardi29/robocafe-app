@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withoutQueuedPause, type QueuedVisit } from "./freshPractice";
 import {
   CLOCK_OUT_SAVED,
   COMPLETE_QUEUED,
@@ -8,6 +9,8 @@ import {
   successToast,
   visibleEndNotice,
   outcomeFromEndUpdate,
+  pauseButtonLabel,
+  resumeCleared,
   queueAfterFailure,
   retriesSyncError,
   stepSatisfied,
@@ -46,6 +49,41 @@ describe("complete service gate", () => {
 
   it("lets Not needed clear the milk step without a timer", () => {
     expect(stepSatisfied(milk, "not_needed", null)).toBe(true);
+  });
+});
+
+describe("pause and resume", () => {
+  const visit = "visit-1";
+  const queue: QueuedVisit[] = [
+    { kind: "end", id: visit },
+    { kind: "completion", write: { sessionId: visit } },
+    { kind: "end", id: "other" },
+    { kind: "milk", id: visit },
+  ];
+
+  it("labels Resume only while a clock-out is set", () => {
+    expect(pauseButtonLabel(null)).toBe("Pause servicing");
+    expect(pauseButtonLabel("2026-12-02T14:00:00Z")).toBe("Resume servicing");
+  });
+
+  it("clears the clock-out only when the update returns the visit", () => {
+    expect(resumeCleared([{ id: visit }], null)).toEqual({ cleared: true, error: "" });
+    const missed = resumeCleared([], null);
+    expect(missed.cleared).toBe(false);
+    expect(missed.error).toMatch(/Could not resume/);
+    const offline = resumeCleared(null, "Failed to fetch");
+    expect(offline.cleared).toBe(false);
+    expect(offline.error).toBe("Failed to fetch");
+  });
+
+  it("drops a queued pause and leaves the other saves", () => {
+    const next = withoutQueuedPause(queue, visit);
+    expect(next).toEqual([
+      { kind: "completion", write: { sessionId: visit } },
+      { kind: "end", id: "other" },
+      { kind: "milk", id: visit },
+    ]);
+    expect(queue).toHaveLength(4);
   });
 });
 
