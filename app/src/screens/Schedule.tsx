@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadShowDays, loadSites } from "../data";
 import { inPractice } from "../lib/access";
@@ -10,7 +10,6 @@ import { turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
 import { BackLink, Button, Card, ErrorText, Screen, Title, inputClass } from "../ui";
 import { CoveragePage } from "./Coverage";
-import { HistoryPage } from "./History";
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const DAY_LABEL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -49,41 +48,75 @@ export function SchedulePage() {
     date: row.date,
     status: row.status ?? null,
   }));
-  const upcoming = upcomingServiceDays(planSites, clock.today, showDays, 14);
+  const [whoOpen, setWhoOpen] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const location = useLocation();
+  const upcoming = upcomingServiceDays(planSites, clock.today, showDays, showMore ? 14 : 7);
+  const hasMore = !showMore && upcomingServiceDays(planSites, clock.today, showDays, 14).length > upcoming.length;
   const groups = new Map<string, typeof upcoming>();
   for (const stop of upcoming) groups.set(stop.date, [...(groups.get(stop.date) ?? []), stop]);
   const byDay = new Map((roster.data ?? []).map((row) => [row.weekday, row.goes_by]));
   const rosterOff = turnedOff(roster.error as { code?: string; message?: string } | null, "weekly_roster");
 
+  useEffect(() => {
+    if (location.hash !== "#coverage") return;
+    document.getElementById("coverage")?.scrollIntoView({ block: "start" });
+  }, [location.hash]);
+
   return (
     <Screen>
-      <Title sub="Your service days, coverage, and past visits.">Schedule</Title>
-      <section className="mb-8">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">Who is on</h2>
-          {profile?.role === "admin" ? (
-            <Link to="/admin/schedule" className="text-sm font-semibold text-[var(--accent)]">Edit</Link>
-          ) : null}
-        </div>
-        {roster.isLoading ? <p className="text-stone-600">Loading…</p> : null}
-        {rosterOff ? <p className="text-stone-600">Weekly schedule is not available yet.</p> : null}
-        {!roster.isLoading && !rosterOff ? (
-          <Card>
-            <ul className="grid gap-2">
-              {DAY_ORDER.map((weekday, index) => (
-                <li key={weekday} className={`flex min-h-10 items-center justify-between gap-3 rounded-xl px-2 ${index % 2 === 0 ? "bg-stone-100/80" : ""}`}>
-                  <span className="text-stone-600">{DAY_LABEL[weekday]}</span>
-                  <span className="font-semibold">{byDay.get(weekday) || "No one yet"}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
+      <Title sub="Coverage, then the next week of service days.">Schedule</Title>
+      <div id="coverage">
+        <CoveragePage bare />
+      </div>
+      <div className="mt-4 grid gap-2">
+        <Link to="/history" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
+          <span>Past visits</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        <Link to="/time" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
+          <span>Hours and corrections</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      </div>
+      <section className="mt-8">
+        <button
+          type="button"
+          className="flex min-h-12 w-full items-center justify-between rounded-2xl bg-white px-4 text-left text-lg font-semibold shadow-sm ring-1 ring-black/5"
+          aria-expanded={whoOpen}
+          onClick={() => setWhoOpen((open) => !open)}
+        >
+          <span>Who is on</span>
+          <span className="text-sm font-semibold text-[var(--accent)]">{whoOpen ? "Hide" : "Show"}</span>
+        </button>
+        {whoOpen ? (
+          <div className="mt-2">
+            {profile?.role === "admin" ? (
+              <Link to="/admin/schedule" className="mb-2 inline-flex min-h-12 items-center text-base font-semibold text-[var(--accent)]">Edit</Link>
+            ) : null}
+            {roster.isLoading ? <p className="text-stone-600">Loading…</p> : null}
+            {rosterOff ? <p className="text-stone-600">Weekly schedule is not available yet.</p> : null}
+            {!roster.isLoading && !rosterOff ? (
+              <Card>
+                <ul className="grid gap-2">
+                  {DAY_ORDER.map((weekday, index) => (
+                    <li key={weekday} className={`flex min-h-10 items-center justify-between gap-3 rounded-xl px-2 ${index % 2 === 0 ? "bg-stone-100/80" : ""}`}>
+                      <span className="text-stone-600">{DAY_LABEL[weekday]}</span>
+                      <span className="font-semibold">{byDay.get(weekday) || "No one yet"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
+          </div>
         ) : null}
       </section>
-      <section>
+      <section className="mt-8">
         <h2 className="mb-2 text-xl font-semibold">Coming up</h2>
         {sites.isLoading ? <p className="text-stone-600">Loading…</p> : null}
-        {!sites.isLoading && groups.size === 0 ? <p className="text-stone-600">Nothing on the schedule in the next two weeks.</p> : null}
+        {!sites.isLoading && groups.size === 0 ? (
+          <p className="text-stone-600">{showMore ? "Nothing on the schedule in the next two weeks." : "Nothing on the schedule this week."}</p>
+        ) : null}
         <div className="grid gap-3">
           {[...groups.entries()].map(([date, stops]) => (
             <div key={date} className="rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-4 shadow-sm ring-1 ring-black/5">
@@ -107,14 +140,16 @@ export function SchedulePage() {
             </div>
           ))}
         </div>
+        {hasMore ? (
+          <button
+            type="button"
+            className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-white text-base font-semibold text-[var(--accent)] ring-1 ring-[var(--accent)]"
+            onClick={() => setShowMore(true)}
+          >
+            Show more
+          </button>
+        ) : null}
       </section>
-      <div className="mt-8">
-        <CoveragePage bare />
-      </div>
-      <div className="mt-8">
-        <HistoryPage bare />
-        <Link to="/time" className="mt-3 inline-block text-base font-semibold text-[var(--accent)]">Hours and corrections</Link>
-      </div>
     </Screen>
   );
 }

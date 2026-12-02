@@ -507,28 +507,30 @@ function HomeLook({ screen }: { screen: string }) {
 function ScheduleLook() {
   return (
     <Screen>
-      <Title sub="Your service days, coverage, and past visits.">Schedule</Title>
-      <h2 className="mb-2 text-xl font-semibold">Coming up</h2>
+      <Title sub="Coverage, then the next week of service days.">Schedule</Title>
+      <div id="coverage">
+        <h2 className="text-xl font-semibold">Coverage requests</h2>
+        <Card className="mt-3">
+          <h2 className="font-semibold">Request coverage</h2>
+          <Field label="Site"><select className={inputClass} defaultValue="sinai"><option value="sinai">Sinai</option></select></Field>
+          <Field label="Date"><input className={inputClass} type="date" defaultValue="2026-11-18" readOnly /></Field>
+          <Button>Request coverage</Button>
+        </Card>
+      </div>
+      <div className="mt-4 grid gap-2">
+        <p className="flex min-h-14 items-center rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">Past visits</p>
+        <p className="flex min-h-14 items-center rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">Hours and corrections</p>
+      </div>
+      <button type="button" className="mt-8 flex min-h-12 w-full items-center justify-between rounded-2xl bg-white px-4 text-left text-lg font-semibold shadow-sm ring-1 ring-black/5" aria-expanded={false}>
+        <span>Who is on</span>
+        <span className="text-sm font-semibold text-[var(--accent)]">Show</span>
+      </button>
+      <h2 className="mb-2 mt-8 text-xl font-semibold">Coming up</h2>
       <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
         <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">Mon, Nov 16</p>
         <p className="mt-2 flex min-h-12 items-center justify-between text-lg font-semibold">Sinai <span className="text-sm font-semibold text-[var(--accent)]">Open</span></p>
       </div>
-      <div className="mt-3 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-        <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">Wed, Nov 18</p>
-        <p className="mt-2 flex min-h-12 items-center text-lg font-semibold">UofT</p>
-      </div>
-      <h2 className="mb-2 mt-6 text-xl font-semibold">Coverage requests</h2>
-      <Card>
-        <h2 className="font-semibold">Request coverage</h2>
-        <Field label="Site"><select className={inputClass} defaultValue="sinai"><option value="sinai">Sinai</option></select></Field>
-        <Field label="Date"><input className={inputClass} type="date" defaultValue="2026-11-18" readOnly /></Field>
-        <Button>Request coverage</Button>
-      </Card>
-      <h2 className="mb-2 mt-6 text-xl font-semibold">Past visits</h2>
-      <div className="rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/5">
-        <p className="font-semibold">Kajsa · 2026-11-13</p>
-        <p className="text-sm text-stone-600">9:05 AM to 10:10 AM · 1h 5m</p>
-      </div>
+      <p className="mt-3 flex min-h-12 items-center justify-center rounded-2xl bg-white text-base font-semibold text-[var(--accent)] ring-1 ring-[var(--accent)]">Show more</p>
       <PreviewTabs active="Schedule" />
     </Screen>
   );

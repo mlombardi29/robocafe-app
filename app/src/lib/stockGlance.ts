@@ -99,6 +99,11 @@ export function dupontGlanceStatus(rows: { reorder: boolean }[]): "ok" | "reorde
   return rows.some((row) => row.reorder) ? "reorder" : "ok";
 }
 
+/** Dupont stock is every item that is not grocery. Categories such as Cleaning come from the row, not a fixed list. */
+export function isDupontStock(source: string | null | undefined): boolean {
+  return source !== "grocery";
+}
+
 /** The low-stock warning stays up until the count is fixed or something is on the way. */
 export function warehouseWarningVisible(reorder: boolean, onTheWay: number): boolean {
   return reorder && onTheWay <= 0;

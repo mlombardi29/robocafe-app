@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { loadSites } from "../data";
 import { inPractice } from "../lib/access";
 import { NOT_TURNED_ON, missingRelation, turnedOff } from "../lib/rpcError";
-import { locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
+import { isDupontStock, locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
 import { supabase } from "../lib/supabase";
 import { BackLink, ErrorText, Screen, Title } from "../ui";
 import { FlagStockPanel } from "./VisitOps";
@@ -93,7 +93,7 @@ function useStockBundle() {
 
 function warehouseRows(skus: SkuRow[], packs: PackRow[], txs: TxRow[], practice: boolean): WarehouseRow[] {
   return skus
-    .filter((sku) => sku.is_sandbox === practice && sku.source !== "grocery")
+    .filter((sku) => sku.is_sandbox === practice && isDupontStock(sku.source))
     .map((sku) => {
       const onHand = txs
         .filter((row) => row.is_sandbox === practice && row.sku_id === sku.id && row.location === "dupont")

@@ -264,30 +264,36 @@ export function TodayView({
       {doneToday.length > 0 ? (
         <p className="mt-4 text-sm font-medium text-stone-600">Done today · {doneToday.join(", ")}</p>
       ) : null}
-      {stockFlags > 0 || coverageOpen > 0 || (showNext && nextShifts.length > 0) ? (
-        <div className="mt-4 grid gap-2">
-          {stockFlags > 0 ? (
-            <Link to="/inventory" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
-              <span>Stock</span>
-              <span className="text-sm font-semibold text-amber-800">{stockFlags} flag{stockFlags === 1 ? "" : "s"}</span>
-            </Link>
-          ) : null}
-          {coverageOpen > 0 ? (
-            <Link to="/schedule" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
-              <span>Coverage</span>
-              <span className="text-sm font-semibold text-amber-800">{coverageOpen} open</span>
-            </Link>
-          ) : null}
-          {showNext && nextShifts.length > 0 ? (
-            <Link to="/schedule" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
-              <span>Next shift</span>
-              <span className="text-sm font-semibold text-stone-600">
-                {nextShifts.map((shift) => shift.shortName).join(", ")} · {formatPlanDay(nextShifts[0]!.date)}
-              </span>
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="mt-4 grid gap-2">
+        <Link to="/history" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
+          <span>Past visits</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        <Link to="/time" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
+          <span>Hours and corrections</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        {stockFlags > 0 ? (
+          <Link to="/inventory" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
+            <span>Stock</span>
+            <span className="text-sm font-semibold text-amber-800">{stockFlags} flag{stockFlags === 1 ? "" : "s"}</span>
+          </Link>
+        ) : null}
+        {coverageOpen > 0 ? (
+          <Link to="/schedule#coverage" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
+            <span>Coverage</span>
+            <span className="text-sm font-semibold text-amber-800">{coverageOpen} open</span>
+          </Link>
+        ) : null}
+        {showNext && nextShifts.length > 0 ? (
+          <Link to="/schedule" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
+            <span>Next shift</span>
+            <span className="text-sm font-semibold text-stone-600">
+              {nextShifts.map((shift) => shift.shortName).join(", ")} · {formatPlanDay(nextShifts[0]!.date)}
+            </span>
+          </Link>
+        ) : null}
+      </div>
       <ErrorText>{error}</ErrorText>
     </Screen>
   );

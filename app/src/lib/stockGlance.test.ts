@@ -6,6 +6,7 @@ import {
   locationStockStatus,
   naturalAmount,
   nextWarehouseCount,
+  isDupontStock,
   toWarehouseRow,
   warehouseReorderSignal,
   warehouseWarningVisible,
@@ -54,6 +55,17 @@ describe("stock glance", () => {
     expect(row.reorder).toBe(true);
     expect(row.step.perBase).toBe(1000);
     expect(dupontGlanceStatus([row])).toBe("reorder");
+  });
+
+  it("keeps Cleaning and decaf on the Dupont list and leaves grocery off it", () => {
+    expect(isDupontStock("dupont")).toBe(true);
+    expect(isDupontStock("grocery")).toBe(false);
+    const rows = [
+      { source: "dupont", category: "Cleaning", name: "Latex gloves" },
+      { source: "dupont", category: "Coffee", name: "Decaf Espresso beans" },
+      { source: "grocery", category: "Milk", name: "2% milk" },
+    ].filter((row) => isDupontStock(row.source));
+    expect(rows.map((row) => row.name)).toEqual(["Latex gloves", "Decaf Espresso beans"]);
   });
 
   it("hides the warehouse warning once something is on the way", () => {

@@ -17,6 +17,7 @@ describe("sku picker", () => {
 
   it("lists only categories already on SKUs and filters by them", () => {
     expect(listCategories(skus)).toEqual(["coffee", "cups", "syrup"]);
+    expect(listCategories([...skus, { id: "e", name: "Latex gloves", category: "Cleaning" }])).toContain("Cleaning");
     const sections = groupPickerSkus(skus, { query: "", favouriteIds: [], recentIds: [], category: "cups" });
     expect(sections.map((s) => s.key)).toEqual(["all"]);
     expect(sections[0]!.items.map((s) => s.id)).toEqual(["a"]);
