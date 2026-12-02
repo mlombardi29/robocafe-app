@@ -8,7 +8,7 @@ import { addDays, parseClock, previousMwf, visitStatus } from "../lib/due";
 import { inPractice } from "../lib/access";
 import { type CoverageRow } from "../lib/coverage";
 import { opsBoardCounts, sumOnHand } from "../lib/opsDashboard";
-import { turnedOff } from "../lib/rpcError";
+import { missingRelation } from "../lib/rpcError";
 import {
   formatPlanDay,
   nextServiceShifts,
@@ -61,8 +61,8 @@ export function HomePage() {
           ? null
           : ((coverage.data ?? []) as (CoverageRow & { is_sandbox: boolean })[]),
         milkSkuId: milkSku.error || !milkSku.data ? null : (milkSku.data.id as string),
-        coverageMissing: turnedOff(coverage.error as { message?: string } | null, "schedule_overrides"),
-        flagsMissing: turnedOff(flags.error as { message?: string } | null, "stock_flags"),
+        coverageMissing: missingRelation(coverage.error as { message?: string } | null, "schedule_overrides"),
+        flagsMissing: missingRelation(flags.error as { message?: string } | null, "stock_flags"),
       };
     },
   });
@@ -264,30 +264,36 @@ export function TodayView({
       {doneToday.length > 0 ? (
         <p className="mt-4 text-sm font-medium text-stone-600">Done today · {doneToday.join(", ")}</p>
       ) : null}
-      {stockFlags > 0 || coverageOpen > 0 || (showNext && nextShifts.length > 0) ? (
-        <div className="mt-4 grid gap-2">
-          {stockFlags > 0 ? (
-            <Link to="/inventory" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
-              <span>Stock</span>
-              <span className="text-sm font-semibold text-amber-800">{stockFlags} flag{stockFlags === 1 ? "" : "s"}</span>
-            </Link>
-          ) : null}
-          {coverageOpen > 0 ? (
-            <Link to="/schedule" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
-              <span>Coverage</span>
-              <span className="text-sm font-semibold text-amber-800">{coverageOpen} open</span>
-            </Link>
-          ) : null}
-          {showNext && nextShifts.length > 0 ? (
-            <Link to="/schedule" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
-              <span>Next shift</span>
-              <span className="text-sm font-semibold text-stone-600">
-                {nextShifts.map((shift) => shift.shortName).join(", ")} · {formatPlanDay(nextShifts[0]!.date)}
-              </span>
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="mt-4 grid gap-2">
+        <Link to="/history" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
+          <span>Past visits</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        <Link to="/time" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
+          <span>Hours and corrections</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        {stockFlags > 0 ? (
+          <Link to="/inventory" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
+            <span>Stock</span>
+            <span className="text-sm font-semibold text-amber-800">{stockFlags} flag{stockFlags === 1 ? "" : "s"}</span>
+          </Link>
+        ) : null}
+        {coverageOpen > 0 ? (
+          <Link to="/schedule#coverage" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
+            <span>Coverage</span>
+            <span className="text-sm font-semibold text-amber-800">{coverageOpen} open</span>
+          </Link>
+        ) : null}
+        {showNext && nextShifts.length > 0 ? (
+          <Link to="/schedule" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 font-semibold shadow-sm ring-1 ring-black/5">
+            <span>Next shift</span>
+            <span className="text-sm font-semibold text-stone-600">
+              {nextShifts.map((shift) => shift.shortName).join(", ")} · {formatPlanDay(nextShifts[0]!.date)}
+            </span>
+          </Link>
+        ) : null}
+      </div>
       <ErrorText>{error}</ErrorText>
     </Screen>
   );

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadService, type LocalVisit } from "../data";
 import { inPractice } from "../lib/access";
@@ -17,7 +17,7 @@ import { supabase } from "../lib/supabase";
 import type { SnapItem, Snapshot } from "../lib/types";
 import { photoAuditRequiredBySnapshot } from "../lib/opsRules";
 import { FlagButtons, VisitOps } from "./VisitOps";
-import { Button, CheckItem, ErrorText, FreshPracticeDialog, MilkStepCard, Screen } from "../ui";
+import { BackLink, Button, CheckItem, ErrorText, FreshPracticeDialog, MilkStepCard, Screen } from "../ui";
 
 async function sendPendingCompletions(pending: CompletionWrite[], snapshot: Snapshot | null): Promise<{ ok: boolean; retry: boolean; error: string | null }> {
   const queued = await readQueue();
@@ -499,7 +499,7 @@ export function ServicePage() {
     return (
       <Screen>
         <ErrorText>{query.error instanceof Error ? query.error.message : "Could not open this site."}</ErrorText>
-        <Link to="/" className="mt-4 inline-block font-semibold text-[var(--accent)]">Back home</Link>
+        <BackLink to="/">Home</BackLink>
       </Screen>
     );
   }
@@ -518,7 +518,7 @@ export function ServicePage() {
 
   return (
     <Screen>
-      <Link to="/" className="text-sm font-semibold text-[var(--accent)]">Home</Link>
+      <BackLink to="/">Home</BackLink>
       <h1 className="mt-2 text-3xl font-semibold">{query.data.site.short_name}</h1>
       <p className="text-stone-600">{query.data.site.name}</p>
       {(() => {

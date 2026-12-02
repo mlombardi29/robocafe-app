@@ -61,6 +61,14 @@ describe("home plan", () => {
     expect(next.map((row) => row.shortName)).toEqual(["Sinai", "UofT"]);
   });
 
+  it("uses seven days as the short schedule and fourteen when showing more", () => {
+    const week = upcomingServiceDays([sinai], "2026-11-16", [], 7);
+    const more = upcomingServiceDays([sinai], "2026-11-16", [], 14);
+    expect(week).toHaveLength(7);
+    expect(more).toHaveLength(14);
+    expect(more.slice(0, 7)).toEqual(week);
+  });
+
   it("lists a show only on its scheduled day", () => {
     const rows = upcomingServiceDays([rbc], "2026-11-16", [{ siteId: "rbc", date: "2026-11-18", status: "scheduled" }], 4);
     expect(rows.map((row) => row.date)).toEqual(["2026-11-18"]);

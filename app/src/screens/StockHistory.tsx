@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
 import { inPractice } from "../lib/access";
 import { formatWhen } from "../lib/dates";
-import { turnedOff } from "../lib/rpcError";
+import { missingRelation } from "../lib/rpcError";
 import { formatDelta, placeLabel, txTypeLabel, type StockTxRow } from "../lib/stockHistory";
 import { supabase } from "../lib/supabase";
-import { Card, ErrorText, Screen, Title } from "../ui";
+import { BackLink, Card, ErrorText, Screen, Title } from "../ui";
 
 type SkuLite = { id: string; name: string; base_unit: string | null };
 type PersonLite = { id: string; goes_by: string };
@@ -32,7 +31,7 @@ export function StockHistoryPage() {
         loadSites(),
       ]);
       if (txs.error) {
-        if (turnedOff(txs.error, "inventory_tx") || turnedOff(txs.error, "schema cache")) {
+        if (missingRelation(txs.error, "inventory_tx") || missingRelation(txs.error, "schema cache")) {
           return { missing: true as const, rows: [] as StockTxRow[], skus: [] as SkuLite[], people: [] as PersonLite[], sites: [] as Awaited<ReturnType<typeof loadSites>> };
         }
         throw new Error(txs.error.message);
@@ -55,9 +54,7 @@ export function StockHistoryPage() {
 
   return (
     <Screen>
-      <Link to={admin ? "/admin" : "/inventory"} className="text-sm font-semibold text-[var(--accent)]">
-        {admin ? "Admin" : "Stock"}
-      </Link>
+      <BackLink to={admin ? "/admin" : "/inventory"}>{admin ? "Admin" : "Stock"}</BackLink>
       <Title sub="Adds, takes, and recounts. Newest first.">Stock history</Title>
       {query.data?.missing ? (
         <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Could not load stock history.</p>

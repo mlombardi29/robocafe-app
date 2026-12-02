@@ -5,14 +5,14 @@ import { Link, useParams } from "react-router-dom";
 import { trainingContent } from "../content/trainingContent";
 import { useAuth } from "../auth";
 import { loadSites } from "../data";
-import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
+import { NOT_TURNED_ON, STOCK_FLAGS_NOT_ON, missingRelation, turnedOff } from "../lib/rpcError";
 import { driveFileIdOk, sha256Hex } from "../../../supabase/functions/_shared/driveRelay";
 import { dupontOnHandFor, suggestedPickupQty } from "../lib/opsDashboard";
 import { createPendingGate, runPending } from "../lib/pendingAction";
 import { dupontGuidance, kcInstruction, kcLines, shotsForLabels } from "../lib/opsRules";
 import { compressPhoto } from "../lib/photoFile";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { SkuPickList } from "./SkuPickList";
 
 type FlagRow = { id: string; site_id: string; sku_id: string | null; status: "low" | "out"; resolved_at: string | null };
@@ -33,7 +33,7 @@ type Tx = { sku_id: string; site_id: string | null; location: string; delta_base
 
 function missingTable(error: unknown): boolean {
   const row = error as { message?: string; code?: string } | null;
-  return turnedOff(row, "photo_audit") || turnedOff(row, "stock_flags") || turnedOff(row, "schema cache") || turnedOff(row, "does not exist");
+  return missingRelation(row, "photo_audit") || missingRelation(row, "stock_flags") || missingRelation(row, "schema cache") || missingRelation(row, "does not exist");
 }
 
 export function useOpenFlags(siteId: string) {
@@ -66,7 +66,7 @@ export function FlagButtons({ siteId, skuId }: { siteId: string; skuId: string }
         p_status: status,
         p_key: crypto.randomUUID(),
       });
-      if (rpcError) setError(turnedOff(rpcError, "set_stock_flag") ? NOT_TURNED_ON : rpcError.message);
+      if (rpcError) setError(turnedOff(rpcError, "set_stock_flag") ? STOCK_FLAGS_NOT_ON : rpcError.message);
       else await queryClient.invalidateQueries({ queryKey: ["flags", siteId] });
     });
   }
@@ -509,7 +509,7 @@ export function PickupPage() {
 
   return (
     <Screen>
-      <Link to="/" className="text-sm font-semibold text-[var(--accent)]">Home</Link>
+      <BackLink to="/">Home</BackLink>
       <Title sub="Ticks reduce the Dupont count once. Taking the same save again does not take it twice. Suggested qty uses a saved target when one exists.">
         Dupont pickup
       </Title>
@@ -578,7 +578,7 @@ export function PhotoReviewPage() {
   }
   return (
     <Screen>
-      <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>
+      <BackLink to="/admin">Admin</BackLink>
       <Title sub="OK or redo. A photo that is only on the tech's phone cannot be reviewed.">Photo audit</Title>
       {missingTable(shots.error) ? <p className="text-sm text-stone-600">{NOT_TURNED_ON}</p> : null}
       <div className="grid gap-3">

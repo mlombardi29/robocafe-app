@@ -1173,7 +1173,7 @@ async function main() {
   assert(afterTitle.rows[0].title === beforeTitle, "a template edit changed an open visit snapshot");
 
   // Trip pay is applied after the earlier checks. 0017 sets UofT hours, which those checks still expect to be unset.
-  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql"]) {
+  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql"]) {
     await db.exec(readFileSync(resolve(root, "supabase/migrations", file), "utf8"));
   }
 
@@ -1447,6 +1447,71 @@ async function main() {
     anonRoster = true;
   }
   assert(anonRoster, "anon can read the weekly roster");
+
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0024_set_stock_flag.sql"), "utf8"));
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0025_warehouse_orders.sql"), "utf8"));
+  const flagPriv = await db.query<{ anon_can: boolean; auth_can: boolean }>(`
+    select
+      has_function_privilege('anon', 'public.set_stock_flag(uuid, uuid, text, uuid)', 'execute') as anon_can,
+      has_function_privilege('authenticated', 'public.set_stock_flag(uuid, uuid, text, uuid)', 'execute') as auth_can
+  `);
+  assert(flagPriv.rows[0].anon_can !== true, "anon can call set_stock_flag");
+  assert(flagPriv.rows[0].auth_can === true, "a signed-in person cannot call set_stock_flag");
+
+  await db.exec(`update public.people set mode = 'practice' where id = '${ADMIN}'`);
+  const oat = await db.query<{ id: string }>(`select id from public.skus where legacy_id = 'oat-milk:practice'`);
+  const liveOat = await db.query<{ id: string }>(`select id from public.skus where legacy_id = 'oat-milk' and is_sandbox = false`);
+  assert(oat.rows[0]?.id && liveOat.rows[0]?.id, "oat milk catalogue rows were not seeded");
+  await asUser(ADMIN, `select public.set_stock_flag('${practiceSinai}', '${oat.rows[0].id}', 'out', '${crypto.randomUUID()}'::uuid)`);
+  const flagged = await db.query<{ status: string; is_sandbox: boolean }>(`
+    select status, is_sandbox from public.stock_flags
+    where site_id = '${practiceSinai}' and sku_id = '${oat.rows[0].id}' and resolved_at is null
+  `);
+  assert(flagged.rows[0]?.status === "out" && flagged.rows[0]?.is_sandbox === true, "practice Out did not save a sandbox flag");
+  assert(
+    await errorIncludes(ADMIN, `select public.set_stock_flag('${practiceSinai}', '${oat.rows[0].id}', 'restocked', '${crypto.randomUUID()}'::uuid)`, "Flag Low or Out"),
+    "a bad flag status was accepted",
+  );
+  assert(
+    await errorIncludes(ADMIN, `select public.set_stock_flag('${sinai}', '${liveOat.rows[0].id}', 'out', '${crypto.randomUUID()}'::uuid)`, "Practice cannot change live stock"),
+    "practice mode flagged live stock",
+  );
+  await asUser(ADMIN, `select public.set_stock_flag('${practiceSinai}', '${oat.rows[0].id}', 'clear', '${crypto.randomUUID()}'::uuid)`);
+
+  const beforeTx = await db.query<{ n: number }>(`select count(*)::int as n from public.inventory_tx where sku_id = '${oat.rows[0].id}'`);
+  await asUser(ADMIN, `select public.record_warehouse_order('${oat.rows[0].id}', 6, 'on the way', '${crypto.randomUUID()}'::uuid)`);
+  const afterOrder = await db.query<{ n: number }>(`select count(*)::int as n from public.inventory_tx where sku_id = '${oat.rows[0].id}'`);
+  assert(afterOrder.rows[0].n === beforeTx.rows[0].n, "recording an order changed on hand");
+  const openOrder = await db.query<{ id: string; status: string }>(`
+    select id, status from public.warehouse_orders
+    where sku_id = '${oat.rows[0].id}' and status = 'en_route'
+  `);
+  assert(openOrder.rows.length === 1, "the warehouse order was not saved");
+  assert(
+    await fails(ADMIN, `insert into public.warehouse_orders (sku_id, qty_base, is_sandbox) values ('${oat.rows[0].id}', 1, true)`),
+    "a direct warehouse order insert was allowed",
+  );
+  assert(
+    await errorIncludes(TECH, `select public.receive_warehouse_order('${openOrder.rows[0].id}', '${crypto.randomUUID()}'::uuid)`, "Only an admin can change Dupont stock"),
+    "a tech received a warehouse order",
+  );
+  await asUser(ADMIN, `select public.receive_warehouse_order('${openOrder.rows[0].id}', '${crypto.randomUUID()}'::uuid)`);
+  const received = await db.query<{ status: string; on_hand: number }>(`
+    select o.status, coalesce(sum(t.delta_base), 0)::float as on_hand
+    from public.warehouse_orders o
+    left join public.inventory_tx t on t.sku_id = o.sku_id and t.location = 'dupont' and t.is_sandbox = true
+    where o.id = '${openOrder.rows[0].id}'
+    group by o.status
+  `);
+  assert(received.rows[0]?.status === "received" && Number(received.rows[0]?.on_hand) === 6, "receiving did not add the order once");
+  await asUser(ADMIN, `select public.receive_warehouse_order('${openOrder.rows[0].id}', '${crypto.randomUUID()}'::uuid)`);
+  const still = await db.query<{ on_hand: number }>(`
+    select coalesce(sum(delta_base), 0)::float as on_hand
+    from public.inventory_tx
+    where sku_id = '${oat.rows[0].id}' and location = 'dupont' and is_sandbox = true
+  `);
+  assert(Number(still.rows[0].on_hand) === 6, "receiving the same order twice changed on hand again");
+  await db.exec(`update public.people set mode = 'live' where id = '${ADMIN}'`);
 
   console.log("RLS checks passed");
   await db.close();

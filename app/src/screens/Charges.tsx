@@ -17,7 +17,7 @@ import { formatWhen } from "../lib/dates";
 import { createPendingGate, runPending } from "../lib/pendingAction";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 
 type EditDraft = {
   id: string;
@@ -224,7 +224,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
 
   const body = (
     <>
-      {embedded || !admin ? null : <Link to="/admin" className="text-sm font-semibold text-[var(--accent)]">Admin</Link>}
+      {embedded || !admin ? null : <BackLink to="/admin">Admin</BackLink>}
       <Title sub="Log a purchase for reimbursement. No email is sent.">Labour & reimbursements</Title>
       <p className="mb-3 text-sm text-stone-600">
         Hours from completed visits stay on <Link className="font-semibold text-[var(--accent)]" to={admin ? "/admin/payroll" : "/pay"}>{admin ? "Payroll" : "Your pay"}</Link>.

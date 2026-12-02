@@ -1,6 +1,18 @@
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { composeButtonClass, type ButtonTone } from "./lib/buttonStyles";
 import { actionButtonClass, actionRowClass, disclosureClass, noteFieldClass, stepCardClass } from "./lib/checklistLayout";
+
+export function BackLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link
+      to={to}
+      className="mb-4 flex min-h-12 w-full items-center rounded-2xl bg-white px-4 text-base font-semibold text-[var(--accent)] ring-1 ring-[var(--accent)]"
+    >
+      ← Back to {children}
+    </Link>
+  );
+}
 
 export function Screen({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`mx-auto min-h-screen w-full max-w-[480px] px-4 pb-[calc(var(--nav-stack)+11rem)] pt-4 ${className}`}>{children}</div>;

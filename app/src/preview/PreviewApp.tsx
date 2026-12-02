@@ -14,7 +14,7 @@ import { LowOutListView, ReorderBanner, StockGlanceView, WarehouseListView } fro
 import { toWarehouseRow } from "../lib/stockGlance";
 import { PreviewTabs } from "../navIcons";
 import { ModeSwitchView } from "../modeSwitch";
-import { Button, Card, CheckItem, Field, FreshPracticeDialog, MilkStepCard, PinPad, PracticeBanner, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, Card, CheckItem, Field, FreshPracticeDialog, MilkStepCard, PinPad, PracticeBanner, Screen, Title, inputClass } from "../ui";
 
 const sites: SiteRow[] = [
   {
@@ -507,28 +507,30 @@ function HomeLook({ screen }: { screen: string }) {
 function ScheduleLook() {
   return (
     <Screen>
-      <Title sub="Your service days, coverage, and past visits.">Schedule</Title>
-      <h2 className="mb-2 text-xl font-semibold">Coming up</h2>
+      <Title sub="Coverage, then the next week of service days.">Schedule</Title>
+      <div id="coverage">
+        <h2 className="text-xl font-semibold">Coverage requests</h2>
+        <Card className="mt-3">
+          <h2 className="font-semibold">Request coverage</h2>
+          <Field label="Site"><select className={inputClass} defaultValue="sinai"><option value="sinai">Sinai</option></select></Field>
+          <Field label="Date"><input className={inputClass} type="date" defaultValue="2026-11-18" readOnly /></Field>
+          <Button>Request coverage</Button>
+        </Card>
+      </div>
+      <div className="mt-4 grid gap-2">
+        <p className="flex min-h-14 items-center rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">Past visits</p>
+        <p className="flex min-h-14 items-center rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">Hours and corrections</p>
+      </div>
+      <button type="button" className="mt-8 flex min-h-12 w-full items-center justify-between rounded-2xl bg-white px-4 text-left text-lg font-semibold shadow-sm ring-1 ring-black/5" aria-expanded={false}>
+        <span>Who is on</span>
+        <span className="text-sm font-semibold text-[var(--accent)]">Show</span>
+      </button>
+      <h2 className="mb-2 mt-8 text-xl font-semibold">Coming up</h2>
       <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
         <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">Mon, Nov 16</p>
         <p className="mt-2 flex min-h-12 items-center justify-between text-lg font-semibold">Sinai <span className="text-sm font-semibold text-[var(--accent)]">Open</span></p>
       </div>
-      <div className="mt-3 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-        <p className="text-sm font-semibold uppercase tracking-wide text-stone-500">Wed, Nov 18</p>
-        <p className="mt-2 flex min-h-12 items-center text-lg font-semibold">UofT</p>
-      </div>
-      <h2 className="mb-2 mt-6 text-xl font-semibold">Coverage requests</h2>
-      <Card>
-        <h2 className="font-semibold">Request coverage</h2>
-        <Field label="Site"><select className={inputClass} defaultValue="sinai"><option value="sinai">Sinai</option></select></Field>
-        <Field label="Date"><input className={inputClass} type="date" defaultValue="2026-11-18" readOnly /></Field>
-        <Button>Request coverage</Button>
-      </Card>
-      <h2 className="mb-2 mt-6 text-xl font-semibold">Past visits</h2>
-      <div className="rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/5">
-        <p className="font-semibold">Kajsa · 2026-11-13</p>
-        <p className="text-sm text-stone-600">9:05 AM to 10:10 AM · 1h 5m</p>
-      </div>
+      <p className="mt-3 flex min-h-12 items-center justify-center rounded-2xl bg-white text-base font-semibold text-[var(--accent)] ring-1 ring-[var(--accent)]">Show more</p>
       <PreviewTabs active="Schedule" />
     </Screen>
   );
@@ -680,21 +682,20 @@ function demoRows() {
   const oat = toWarehouseRow({ skuId: "oat", name: "Oat milk", baseUnit: "cartons", onHand: 6, reorderBelow: 12, packs: oatPacks });
   const cups = toWarehouseRow({ skuId: "cups", name: "12 oz hot cups", baseUnit: "cups", onHand: 0, reorderBelow: 1000, packs: cupPacks });
   const lids = toWarehouseRow({ skuId: "lids", name: "Lids", baseUnit: "lids", onHand: 2000, reorderBelow: 1000, packs: [{ name: "box", perBase: 1000 }] });
-  return [oat, cups, lids].map((row) => ({ ...row, draft: 0 }));
+  return [oat, cups, lids];
 }
 
 function StockTechLook() {
   return (
     <Screen>
-      <Title sub="Low, out, or OK at each place. Dupont is the warehouse.">Stock</Title>
+      <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
+      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
           { id: "uoft", name: "UofT", status: "low" },
         ]}
-        dupontStatus="reorder"
         lowCount={2}
-        reorderItems={null}
       />
       <PreviewTabs active="Stock" />
     </Screen>
@@ -705,16 +706,15 @@ function StockAdminLook() {
   const rows = demoRows().filter((row) => row.reorder);
   return (
     <Screen>
-      <Title sub="Low, out, or OK at each place. Dupont is the warehouse.">Stock</Title>
+      <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
       <ReorderBanner items={rows.map((row) => ({ id: row.skuId, name: row.name, amount: row.amount }))} />
+      <WarehouseListView rows={demoRows()} orders={[{ id: "oat-order", skuId: "oat", qtyBase: 6 }]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
           { id: "uoft", name: "UofT", status: "low" },
         ]}
-        dupontStatus="reorder"
         lowCount={2}
-        reorderItems={null}
       />
       <PreviewTabs active="Stock" />
     </Screen>
@@ -722,12 +722,11 @@ function StockAdminLook() {
 }
 
 function DupontLook() {
-  const rows = demoRows().map((row) => (row.skuId === "oat" ? { ...row, draft: 1, amount: "2 boxes", reorder: false } : row));
   return (
     <Screen>
-      <p className="text-sm font-semibold text-[var(--accent)]">Stock</p>
-      <Title sub="Minus or plus one pack, then Save. Each save is a recount on the stock history.">Dupont</Title>
-      <WarehouseListView rows={rows} busyId="" onStep={() => undefined} onSave={() => undefined} />
+      <BackLink to="/inventory">Stock</BackLink>
+      <Title sub="On hand is the count at Dupont. An order on the way does not change it.">Dupont</Title>
+      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} />
       <PreviewTabs active="Stock" />
     </Screen>
   );
@@ -736,7 +735,7 @@ function DupontLook() {
 function LowOutLook() {
   return (
     <Screen>
-      <p className="text-sm font-semibold text-[var(--accent)]">Stock</p>
+      <BackLink to="/inventory">Stock</BackLink>
       <Title sub="Every item flagged low or out. Status only.">Low or out</Title>
       <LowOutListView
         rows={[

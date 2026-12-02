@@ -6,7 +6,7 @@ import { trainingContent } from "../content/trainingContent";
 import { inPractice } from "../lib/access";
 import { ModeSwitch } from "../modeSwitch";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Screen, Title } from "../ui";
+import { BackLink, Button, Card, ErrorText, Screen, Title } from "../ui";
 
 type Model = { id: string; code: string; name: string };
 type Question = { id: string; position: number; prompt: string; choices: string[]; answer_index: number; explanation: string | null; draft: boolean };
@@ -128,7 +128,7 @@ export function TrainingModelPage() {
 
   return (
     <Screen>
-      <Link to="/training" className="text-sm font-semibold text-[var(--accent)]">Training</Link>
+      <BackLink to="/training">Training</BackLink>
       <Title sub={(places.data ?? []).join(", ") || "Locations"}>{model.data?.name ?? "Guide"}</Title>
       {overview.length ? (
         <div className="mb-4 grid gap-3 text-base leading-relaxed text-stone-700">
@@ -227,7 +227,7 @@ export function QuizPage() {
 
   return (
     <Screen>
-      <Link to={`/training/${code}`} className="text-sm font-semibold text-[var(--accent)]">Back to the guide</Link>
+      <BackLink to={`/training/${code}`}>the guide</BackLink>
       <Title sub="Every question has to be right before this certifies you.">{model.data?.name ?? "Quiz"}</Title>
       <div className="grid gap-4">
         {ordered.map((question, index) => {
