@@ -13,7 +13,9 @@ import { ModeSwitch } from "./modeSwitch";
 import { PageSkeleton, PracticeBanner } from "./ui";
 import { UpdatePrompt } from "./updatePrompt";
 
-function lazyPage(loader: () => Promise<{ default: ComponentType<any> }>) {
+type PageModule = { default: ComponentType };
+
+function lazyPage(loader: () => Promise<PageModule>) {
   return lazy(() =>
     loader()
       .then((mod) => {
@@ -22,7 +24,7 @@ function lazyPage(loader: () => Promise<{ default: ComponentType<any> }>) {
       })
       .catch((error: unknown) => {
         if (isChunkLoadError(error) && reloadForChunkError()) {
-          return new Promise<{ default: ComponentType<any> }>(() => undefined);
+          return new Promise<PageModule>(() => undefined);
         }
         throw error;
       }),
