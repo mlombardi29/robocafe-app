@@ -1206,7 +1206,7 @@ async function main() {
   assert(afterTitle.rows[0].title === beforeTitle, "a template edit changed an open visit snapshot");
 
   // Trip pay is applied after the earlier checks. 0017 sets UofT hours, which those checks still expect to be unset.
-  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql", "0027_inventory_tx_read.sql"]) {
+  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql", "0027_inventory_tx_read.sql", "0028_rbc_powder_history_line.sql", "0029_charge_sites.sql"]) {
     await db.exec(readFileSync(resolve(root, "supabase/migrations", file), "utf8"));
   }
 
@@ -1594,6 +1594,54 @@ async function main() {
   assert(await visibleSum(ADMIN, "read-rule-live") === 12, "an admin in live mode could not read live Dupont stock");
   assert(await visibleSum(TECH, "read-rule-live") === 12, "a tech in live mode could not read live Dupont stock");
   assert(await visibleSum(TECH, "read-rule-practice") === 0, "a tech in live mode could read practice Dupont stock");
+
+  const powder = await db.query<{ code: string; details: string }>(`
+    select m.code, i.details
+    from public.checklist_items i
+    join public.checklist_sections s on s.id = i.section_id
+    join public.checklist_templates t on t.id = s.template_id
+    join public.models m on m.id = t.model_id
+    where i.key = 'powder_clean' and m.code in ('s5', 's35', 's22')
+  `);
+  const powderText = (code: string) => powder.rows.find((row) => row.code === code)?.details ?? "";
+  assert(powderText("s5").includes("Powdered matcha is not in use right now"), "RBC powder step lost the matcha note");
+  assert(powderText("s5").includes("1. Lay a damp paper towel"), "RBC powder steps were rewritten");
+  assert(!powderText("s5").includes("Do not delete history"), "RBC still tells techs not to delete matcha history");
+  assert(!powderText("s35").includes("Do not delete history"), "Sinai powder step changed");
+  assert(!powderText("s22").includes("Do not delete history"), "UofT powder step changed");
+  assert(powderText("s22").includes("Powdered matcha is not in use right now"), "UofT matcha note changed");
+
+  const oneKey = crypto.randomUUID();
+  const manyKey = crypto.randomUUID();
+  const allKey = crypto.randomUUID();
+  const legacyKey = crypto.randomUUID();
+  await asUser(ADMIN, `select public.add_charge(4.00, array['${sinai}']::uuid[], false, 'one kiosk', null, '${oneKey}'::uuid)`);
+  await asUser(ADMIN, `select public.add_charge(10.00, array['${sinai}', '${uoft.rows[0].id}']::uuid[], false, 'several kiosks', null, '${manyKey}'::uuid)`);
+  await asUser(ADMIN, `select public.add_charge(5.00, '{}'::uuid[], true, 'all kiosks', null, '${allKey}'::uuid)`);
+  await asUser(ADMIN, `select public.add_charge(2.00, null, 'legacy all', null, '${legacyKey}'::uuid)`);
+
+  const savedCharges = await db.query<{ note: string; amount: number; all_sites: boolean; site_id: string | null; n: number }>(`
+    select c.note, c.amount::float as amount, c.all_sites, c.site_id::text, count(cs.site_id)::int as n
+    from public.charges c
+    left join public.charge_sites cs on cs.charge_id = c.id
+    where c.idempotency_key in ('${oneKey}', '${manyKey}', '${allKey}', '${legacyKey}')
+    group by c.note, c.amount, c.all_sites, c.site_id
+  `);
+  const chargeByNote = (note: string) => savedCharges.rows.find((row) => row.note === note);
+  assert(chargeByNote("one kiosk")?.all_sites === false && chargeByNote("one kiosk")?.site_id === sinai && chargeByNote("one kiosk")?.n === 1, "one kiosk was not saved as that kiosk");
+  assert(chargeByNote("several kiosks")?.all_sites === false && chargeByNote("several kiosks")?.site_id == null && chargeByNote("several kiosks")?.n === 2, "several kiosks were not saved as those kiosks");
+  assert(chargeByNote("all kiosks")?.all_sites === true && chargeByNote("all kiosks")?.n === 0, "all kiosks was saved as a fixed list");
+  assert(chargeByNote("legacy all")?.all_sites === true && chargeByNote("legacy all")?.n === 0, "an old all-kiosks charge was not kept as all");
+  const chargeTotal = savedCharges.rows.reduce((sum, row) => sum + Number(row.amount), 0);
+  assert(chargeTotal === 21, "naming several kiosks changed the reimbursement total");
+  assert(
+    await errorIncludes(
+      TECH,
+      `select public.add_charge(1.00, array['${practiceUoft.rows[0].id}']::uuid[], false, 'blocked', null, '${crypto.randomUUID()}'::uuid)`,
+      "practice mode",
+    ),
+    "a live tech charged a practice kiosk",
+  );
 
   console.log("RLS checks passed");
   await db.close();

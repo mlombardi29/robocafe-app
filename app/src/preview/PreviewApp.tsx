@@ -654,7 +654,14 @@ function ChargeLook() {
       <Card className="mb-4">
         <h2 className="font-semibold">Edit charge</h2>
         <Field label="Amount"><input className={inputClass} value="18.40" readOnly /></Field>
-        <Field label="Site (optional)"><select className={inputClass} defaultValue="uoft"><option>UofT</option></select></Field>
+        <fieldset className="mb-4">
+          <legend className="mb-1 text-sm font-medium text-stone-600">Kiosks</legend>
+          <div className="grid gap-2">
+            <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-stone-50 px-3"><input type="checkbox" readOnly /> All</label>
+            <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-stone-50 px-3"><input type="checkbox" defaultChecked readOnly /> UofT</label>
+            <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-stone-50 px-3"><input type="checkbox" defaultChecked readOnly /> RBC</label>
+          </div>
+        </fieldset>
         <Field label="What for"><input className={inputClass} value="Oat milk" readOnly /></Field>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Button tone="quiet">Cancel</Button>
