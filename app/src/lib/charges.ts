@@ -6,6 +6,8 @@ export type ChargeRow = {
   id: string;
   person_id: string;
   site_id: string | null;
+  all_sites?: boolean;
+  charge_sites?: { site_id: string }[] | null;
   amount: number | null;
   note: string | null;
   receipt_url: string | null;
@@ -17,6 +19,38 @@ export type ChargeRow = {
   trip_log_id?: string | null;
   receipt_received_at?: string | null;
 };
+
+export type SitePick = { all: boolean; siteIds: string[] };
+
+/** All kiosks is the default. The list itself comes from the sites query. */
+export function sitePickAll(availableIds: string[]): SitePick {
+  return { all: true, siteIds: [...availableIds] };
+}
+
+export function toggleSitePick(current: SitePick, siteId: string, availableIds: string[]): SitePick {
+  const selected = (current.all ? availableIds : current.siteIds).filter((id) => availableIds.includes(id));
+  const next = selected.includes(siteId) ? selected.filter((id) => id !== siteId) : [...selected, siteId];
+  return { all: false, siteIds: next };
+}
+
+export function chargeSiteSummary(all: boolean, names: string[]): string {
+  if (all) return "All kiosks";
+  const clean = names.map((name) => name.trim()).filter(Boolean);
+  if (clean.length === 0) return "All kiosks";
+  return clean.join(", ");
+}
+
+/** Saved rows: an explicit all flag, a list of kiosks, or the older single site. */
+export function sitePickFromCharge(
+  row: { all_sites?: boolean; site_id?: string | null; charge_sites?: { site_id: string }[] | null },
+  availableIds: string[],
+): SitePick {
+  if (row.all_sites) return sitePickAll(availableIds);
+  const linked = (row.charge_sites ?? []).map((link) => link.site_id).filter((id) => availableIds.includes(id));
+  if (linked.length > 0) return { all: false, siteIds: linked };
+  if (row.site_id && availableIds.includes(row.site_id)) return { all: false, siteIds: [row.site_id] };
+  return sitePickAll(availableIds);
+}
 
 export function parseChargeAmount(raw: string): number | null {
   const value = Number(raw.trim());

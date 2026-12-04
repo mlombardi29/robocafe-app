@@ -35,6 +35,8 @@ export type PeriodReimbursement = {
   held?: boolean;
   /** Already paid on the Charges page. In the statement total, skipped when the week is marked paid. */
   alreadyPaid?: boolean;
+  /** Kiosks named on the charge. The amount is still counted once. */
+  sites?: string[];
 };
 
 export type PayPeriodDetail = {

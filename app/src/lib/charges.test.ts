@@ -6,6 +6,10 @@ import {
   money,
   normalizeReceiptUrl,
   parseChargeAmount,
+  chargeSiteSummary,
+  sitePickAll,
+  sitePickFromCharge,
+  toggleSitePick,
   unpaidCharges,
 } from "./charges";
 import { instantOnTorontoDay } from "./dates";
@@ -27,6 +31,31 @@ describe("charges helpers", () => {
     ];
     expect(unpaidCharges(rows).map((r) => r.id)).toEqual(["b"]);
     expect(money(4)).toBe("$4.00");
+  });
+
+  it("picks one kiosk, several kiosks, or all of them", () => {
+    const sites = ["sinai", "uoft", "rbc"];
+    const all = sitePickAll(sites);
+    expect(all).toEqual({ all: true, siteIds: sites });
+    expect(chargeSiteSummary(true, [])).toBe("All kiosks");
+
+    const one = toggleSitePick(all, "uoft", sites);
+    expect(one.all).toBe(false);
+    expect(one.siteIds).toEqual(["sinai", "rbc"]);
+    const onlySinai = toggleSitePick({ all: false, siteIds: ["sinai", "uoft"] }, "uoft", sites);
+    expect(onlySinai).toEqual({ all: false, siteIds: ["sinai"] });
+    expect(chargeSiteSummary(false, ["Sinai"])).toBe("Sinai");
+
+    const several = toggleSitePick(onlySinai, "rbc", sites);
+    expect(several).toEqual({ all: false, siteIds: ["sinai", "rbc"] });
+    expect(chargeSiteSummary(false, ["Sinai", "RBC"])).toBe("Sinai, RBC");
+
+    expect(sitePickFromCharge({ all_sites: true, site_id: null }, sites).all).toBe(true);
+    expect(sitePickFromCharge({ site_id: "uoft", charge_sites: [{ site_id: "uoft" }, { site_id: "rbc" }] }, sites).siteIds).toEqual([
+      "uoft",
+      "rbc",
+    ]);
+    expect(sitePickFromCharge({ site_id: "sinai" }, sites)).toEqual({ all: false, siteIds: ["sinai"] });
   });
 
   it("treats the tech edit window as the Toronto calendar day of created_at", () => {

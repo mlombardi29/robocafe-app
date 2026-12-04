@@ -66,6 +66,23 @@ describe("pay periods", () => {
     expect(detail.toPay).toBe(67.25);
   });
 
+  it("counts one reimbursement once whether it names one kiosk, several, or all", () => {
+    const detail = buildPayPeriod({
+      from: "2026-11-16",
+      to: "2026-11-22",
+      shifts: [{ date: "2026-11-18", site: "Sinai", minutes: 60, amount: 22 }],
+      reimbursements: [
+        { date: "2026-11-18", note: "One", amount: 4, sites: ["Sinai"] },
+        { date: "2026-11-18", note: "Several", amount: 10, sites: ["Sinai", "UofT", "RBC"] },
+        { date: "2026-11-18", note: "All", amount: 5 },
+      ],
+    });
+    expect(detail.reimbursements).toHaveLength(3);
+    expect(detail.reimbursementsTotal).toBe(19);
+    expect(detail.total).toBe(41);
+    expect(detail.toPay).toBe(41);
+  });
+
   it("keeps the payroll picker on finished Monday–Sunday weeks", () => {
     const latest = lastCompletedPayPeriod("2026-12-01");
     expect(latest).toEqual({ from: "2026-11-23", to: "2026-11-29" });

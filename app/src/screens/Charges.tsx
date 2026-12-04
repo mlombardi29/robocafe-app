@@ -8,11 +8,16 @@ import { inPractice } from "../lib/access";
 import {
   chargeEditAccess,
   chargeEditLockedLabel,
+  chargeSiteSummary,
   money,
   normalizeReceiptUrl,
   parseChargeAmount,
+  sitePickAll,
+  sitePickFromCharge,
+  toggleSitePick,
   unpaidCharges,
   type ChargeRow,
+  type SitePick,
 } from "../lib/charges";
 import { formatWhen } from "../lib/dates";
 import { createPendingGate, runPending } from "../lib/pendingAction";
@@ -23,11 +28,44 @@ import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } f
 type EditDraft = {
   id: string;
   amount: string;
-  siteId: string;
+  sites: SitePick;
   note: string;
   receipt: string;
   paid: boolean;
 };
+
+function SiteChecks({
+  sites,
+  pick,
+  onChange,
+}: {
+  sites: { id: string; short_name: string }[];
+  pick: SitePick;
+  onChange: (pick: SitePick) => void;
+}) {
+  const ids = sites.map((site) => site.id);
+  return (
+    <fieldset className="mb-4">
+      <legend className="mb-1 text-sm font-medium text-stone-600">Kiosks</legend>
+      <div className="grid gap-2">
+        <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-stone-50 px-3">
+          <input type="checkbox" checked={pick.all} onChange={() => onChange(pick.all ? { all: false, siteIds: [] } : sitePickAll(ids))} />
+          <span className="font-medium">All</span>
+        </label>
+        {sites.map((site) => (
+          <label key={site.id} className="flex min-h-12 items-center gap-3 rounded-2xl bg-stone-50 px-3">
+            <input
+              type="checkbox"
+              checked={pick.all || pick.siteIds.includes(site.id)}
+              onChange={() => onChange(toggleSitePick(pick, site.id, ids))}
+            />
+            <span className="font-medium">{site.short_name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
   const { profile } = useAuth();
@@ -38,7 +76,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [amount, setAmount] = useState("");
-  const [siteId, setSiteId] = useState("");
+  const [sitesPick, setSitesPick] = useState<SitePick>({ all: true, siteIds: [] });
   const [note, setNote] = useState("");
   const [edit, setEdit] = useState<EditDraft | null>(null);
 
@@ -58,7 +96,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
     queryFn: async () => {
       const full = await supabase
         .from("charges")
-        .select("id, person_id, site_id, amount, note, receipt_url, paid, voided, created_at, edited_at, edited_by, is_sandbox, trip_log_id, trip_logs(receipt_received_at)")
+        .select("id, person_id, site_id, all_sites, amount, note, receipt_url, paid, voided, created_at, edited_at, edited_by, is_sandbox, trip_log_id, trip_logs(receipt_received_at), charge_sites(site_id)")
         .eq("is_sandbox", practice)
         .order("created_at", { ascending: false });
       if (!full.error) {
@@ -69,7 +107,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         if (!admin && profile?.id) rows = rows.filter((row) => row.person_id === profile.id);
         return rows;
       }
-      if (!/voided|edited_at|schema cache|does not exist/i.test(full.error.message)) {
+      if (!/voided|edited_at|all_sites|charge_sites|schema cache|does not exist/i.test(full.error.message)) {
         throw new Error(full.error.message);
       }
       let query = supabase
@@ -90,6 +128,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
   });
 
   const modeSites = (sites.data ?? []).filter((site) => site.is_sandbox === practice);
+  const modeSiteIds = modeSites.map((site) => site.id);
   const unpaid = unpaidCharges(charges.data ?? []);
 
   function personName(id: string): string {
@@ -102,7 +141,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
     setEdit({
       id: row.id,
       amount: row.amount == null ? "" : String(row.amount),
-      siteId: row.site_id ?? "",
+      sites: sitePickFromCharge(row, modeSiteIds),
       note: row.note ?? "",
       receipt: row.receipt_url ?? "",
       paid: row.paid,
@@ -116,10 +155,15 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         setError("Enter a positive amount.");
         return;
       }
+      if (!sitesPick.all && sitesPick.siteIds.length === 0) {
+        setError("Pick at least one kiosk.");
+        return;
+      }
       setError("");
       const { error: rpcError } = await supabase.rpc("add_charge", {
         p_amount: parsed,
-        p_site: siteId || null,
+        p_sites: sitesPick.all ? [] : sitesPick.siteIds,
+        p_all: sitesPick.all,
         p_note: note,
         p_receipt_url: null,
         p_key: crypto.randomUUID(),
@@ -128,6 +172,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
       else {
         setAmount("");
         setNote("");
+        setSitesPick(sitePickAll(modeSiteIds));
         await queryClient.invalidateQueries({ queryKey: ["charges"] });
       }
     });
@@ -154,6 +199,10 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         setError("Enter a positive amount.");
         return;
       }
+      if (!edit.sites.all && edit.sites.siteIds.length === 0) {
+        setError("Pick at least one kiosk.");
+        return;
+      }
       if (admin && edit.paid) {
         const ok = window.confirm("This charge is already marked paid. Save the change anyway?");
         if (!ok) return;
@@ -162,7 +211,8 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
       const { error: rpcError } = await supabase.rpc("edit_charge", {
         p_id: edit.id,
         p_amount: parsed,
-        p_site: edit.siteId || null,
+        p_sites: edit.sites.all ? [] : edit.sites.siteIds,
+        p_all: edit.sites.all,
         p_note: edit.note,
         p_receipt_url: normalizeReceiptUrl(edit.receipt),
         p_key: crypto.randomUUID(),
@@ -177,7 +227,11 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   function renderRow(row: ChargeRow, showPaidActions: boolean) {
-    const siteName = row.site_id ? modeSites.find((site) => site.id === row.site_id)?.short_name : null;
+    const linkedIds = (row.charge_sites ?? []).map((link) => link.site_id);
+    const names = (linkedIds.length > 0 ? linkedIds : row.site_id ? [row.site_id] : [])
+      .map((id) => modeSites.find((site) => site.id === id)?.short_name ?? "")
+      .filter(Boolean);
+    const siteName = chargeSiteSummary(Boolean(row.all_sites) || (linkedIds.length === 0 && !row.site_id), names);
     const access = chargeEditAccess({
       charge: row,
       viewerPersonId: profile?.id,
@@ -189,7 +243,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         <p className="font-semibold">{money(row.amount)} · {personName(row.person_id)}</p>
         <p className="text-sm text-stone-600">
           {row.note || "No note"}
-          {row.trip_log_id ? "" : ` · ${siteName ?? "All kiosks"}`}
+          {row.trip_log_id ? "" : ` · ${siteName}`}
         </p>
         <p className="text-xs text-stone-500">
           Logged {formatWhen(row.created_at ?? null)}
@@ -247,14 +301,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
               onChange={(event) => setEdit({ ...edit, amount: event.target.value })}
             />
           </Field>
-          <Field label="Site (optional)">
-            <select className={inputClass} value={edit.siteId} onChange={(event) => setEdit({ ...edit, siteId: event.target.value })}>
-              <option value="">All kiosks</option>
-              {modeSites.map((site) => (
-                <option key={site.id} value={site.id}>{site.short_name}</option>
-              ))}
-            </select>
-          </Field>
+          <SiteChecks sites={modeSites} pick={edit.sites} onChange={(pick) => setEdit({ ...edit, sites: pick })} />
           <Field label="What for">
             <input className={inputClass} value={edit.note} onChange={(event) => setEdit({ ...edit, note: event.target.value })} />
           </Field>
@@ -276,14 +323,7 @@ export function ChargesPage({ embedded = false }: { embedded?: boolean }) {
         <Field label="Amount">
           <input className={inputClass} inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </Field>
-        <Field label="Site (optional)">
-          <select className={inputClass} value={siteId} onChange={(event) => setSiteId(event.target.value)}>
-            <option value="">All kiosks</option>
-            {modeSites.map((site) => (
-              <option key={site.id} value={site.id}>{site.short_name}</option>
-            ))}
-          </select>
-        </Field>
+        <SiteChecks sites={modeSites} pick={sitesPick.all ? sitePickAll(modeSiteIds) : sitesPick} onChange={setSitesPick} />
         <Field label="What for">
           <input className={inputClass} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. milk" />
         </Field>
