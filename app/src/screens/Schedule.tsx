@@ -2,10 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
-import { loadShowDays, loadSites } from "../data";
+import { loadShowDays, loadSiteClosures, loadSites, toClosureSpans } from "../data";
 import { inPractice } from "../lib/access";
 import { torontoNow } from "../lib/dates";
+import { closedVisitLabel } from "../lib/closures";
 import { formatPlanDay, upcomingServiceDays, type PlanSite, type ShowDay } from "../lib/homePlan";
+import { CLOSURES_KEY } from "../lib/queryKeys";
 import { turnedOff } from "../lib/rpcError";
 import { SITES_KEY } from "../lib/queryKeys";
 import { supabase } from "../lib/supabase";
@@ -22,6 +24,11 @@ export function SchedulePage() {
   const clock = torontoNow();
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
   const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
+  const closuresQuery = useQuery({
+    queryKey: [...CLOSURES_KEY, practice],
+    enabled: Boolean(profile),
+    queryFn: () => loadSiteClosures(practice),
+  });
   const shows = useQuery({
     queryKey: ["shows", clock.today],
     enabled: Boolean(profile),
@@ -49,11 +56,12 @@ export function SchedulePage() {
     date: row.date,
     status: row.status ?? null,
   }));
+  const closures = toClosureSpans(closuresQuery.data ?? []);
   const [whoOpen, setWhoOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const location = useLocation();
-  const upcoming = upcomingServiceDays(planSites, clock.today, showDays, showMore ? 14 : 7);
-  const hasMore = !showMore && upcomingServiceDays(planSites, clock.today, showDays, 14).length > upcoming.length;
+  const upcoming = upcomingServiceDays(planSites, clock.today, showDays, showMore ? 14 : 7, closures);
+  const hasMore = !showMore && upcomingServiceDays(planSites, clock.today, showDays, 14, closures).length > upcoming.length;
   const groups = new Map<string, typeof upcoming>();
   for (const stop of upcoming) groups.set(stop.date, [...(groups.get(stop.date) ?? []), stop]);
   const byDay = new Map((roster.data ?? []).map((row) => [row.weekday, row.goes_by]));
@@ -124,7 +132,12 @@ export function SchedulePage() {
               <p className="text-sm font-semibold uppercase tracking-wide text-[var(--accent)]">{formatPlanDay(date)}</p>
               <ul className="mt-2 grid gap-2">
                 {stops.map((stop) =>
-                  date === clock.today ? (
+                  stop.closed ? (
+                    <li key={stop.siteId} className="min-h-12">
+                      <p className="text-lg font-semibold">{stop.shortName}</p>
+                      <p className="text-sm font-medium text-stone-700">{closedVisitLabel(stop.note)}</p>
+                    </li>
+                  ) : date === clock.today ? (
                     <li key={stop.siteId}>
                       <Link to={`/service/${stop.siteId}`} className="flex min-h-12 items-center justify-between text-lg font-semibold">
                         <span>{stop.shortName}</span>

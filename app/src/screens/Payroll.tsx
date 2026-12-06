@@ -2,7 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
+import { loadShowDays, loadSiteClosures, loadSites, toClosureSpans } from "../data";
 import { inPractice } from "../lib/access";
+import { closedVisitLabel } from "../lib/closures";
+import { upcomingServiceDays, type PlanSite, type ShowDay } from "../lib/homePlan";
+import { CLOSURES_KEY, SITES_KEY } from "../lib/queryKeys";
 import { formatClockRange, formatVisitDay } from "../lib/correctionGlance";
 import { torontoNow } from "../lib/dates";
 import { amountForWorkedShift, hourlyRateForWorkedShift, isCoveredShift, money, type PayRate } from "../lib/pay";
@@ -354,6 +358,7 @@ export function PayrollPage() {
         </Button>
       </div>
       <Link to="/admin/payroll/rates" className="mb-4 inline-block font-semibold text-[var(--accent)]">Pay rates</Link>
+      <ClosedDays from={week.from} to={week.to} practice={practice} />
       <Field label="Date paid">
         <input className={inputClass} type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
       </Field>
@@ -699,6 +704,52 @@ function TechPayList() {
   );
 }
 
+function ClosedDays({ from, to, practice: practiceProp }: { from: string; to: string; practice?: boolean }) {
+  const { profile } = useAuth();
+  const practice = practiceProp ?? (profile ? inPractice(profile.role, profile.mode) : false);
+  const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
+  const closures = useQuery({
+    queryKey: [...CLOSURES_KEY, practice],
+    enabled: Boolean(profile),
+    queryFn: () => loadSiteClosures(practice),
+  });
+  const shows = useQuery({
+    queryKey: ["shows", from],
+    enabled: Boolean(profile),
+    queryFn: () => loadShowDays(from),
+  });
+  const planSites: PlanSite[] = (sites.data ?? [])
+    .filter((site) => site.is_sandbox === practice)
+    .map((site) => ({
+      id: site.id,
+      shortName: site.short_name,
+      name: site.name,
+      cadence: site.cadence,
+      active: site.active,
+    }));
+  const showDays: ShowDay[] = (shows.data ?? []).map((row) => ({
+    siteId: row.site_id,
+    date: row.date,
+    status: row.status ?? null,
+  }));
+  const span = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  const closed = upcomingServiceDays(planSites, from, showDays, span, toClosureSpans(closures.data ?? [])).filter((row) => row.closed);
+  if (closed.length === 0) return null;
+  return (
+    <Card className="mb-4">
+      <h3 className="font-semibold">Closed</h3>
+      <ul className="mt-2 grid gap-2">
+        {closed.map((row) => (
+          <li key={`${row.date}-${row.siteId}`}>
+            <p className="font-medium">{formatVisitDay(row.date)} · {row.shortName}</p>
+            <p className="text-sm text-stone-600">{closedVisitLabel(row.note)}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function PaySection({
   title,
   empty,
@@ -750,6 +801,7 @@ export function PayPeriodDetailView({
         </button>
       ) : null}
       <Title sub={`${formatVisitDay(detail.from)} – ${formatVisitDay(detail.to)}`}>Your pay</Title>
+      <ClosedDays from={detail.from} to={detail.to} />
       <h2 className="mb-3 text-xl font-semibold">{heading}</h2>
       <Card>
         <PaySection

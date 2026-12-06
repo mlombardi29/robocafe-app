@@ -1,3 +1,5 @@
+import { closureFor, type ClosureSpan } from "./closures";
+
 /** Coverage request helpers. No email/send side effects. */
 
 export type CoverageRow = {
@@ -11,9 +13,9 @@ export type CoverageRow = {
 };
 
 /** Open requests for today or future only. Past dates stay in history but off the open list. */
-export function openCoverage(rows: CoverageRow[], today: string): CoverageRow[] {
+export function openCoverage(rows: CoverageRow[], today: string, closures: ClosureSpan[] = []): CoverageRow[] {
   return rows
-    .filter((row) => row.coverage_requested && row.service_date >= today)
+    .filter((row) => row.coverage_requested && row.service_date >= today && !closureFor(closures, row.site_id, row.service_date))
     .sort((a, b) => a.service_date.localeCompare(b.service_date) || a.site_id.localeCompare(b.site_id));
 }
 

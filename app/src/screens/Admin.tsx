@@ -48,6 +48,7 @@ const sections: { title: string; tint: string; ink: string; mark: string; links:
     links: [
       ["/admin/shows", "RBC show days"],
       ["/admin/schedule", "Weekly schedule"],
+      ["/admin/closures", "Building closures"],
       ["/admin/coverage", "Coverage requests"],
       ["/admin/corrections", "Time corrections"],
       ["/admin/duplicates", "Duplicate visits"],
