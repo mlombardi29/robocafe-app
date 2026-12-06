@@ -35,6 +35,7 @@ const HomePage = lazyPage(() => import("./screens/Home").then((m) => ({ default:
 const ServicePage = lazyPage(() => import("./screens/Service").then((m) => ({ default: m.ServicePage })));
 const SchedulePage = lazyPage(() => import("./screens/Schedule").then((m) => ({ default: m.SchedulePage })));
 const WeeklySchedulePage = lazyPage(() => import("./screens/Schedule").then((m) => ({ default: m.WeeklySchedulePage })));
+const ClosuresPage = lazyPage(() => import("./screens/Closures").then((m) => ({ default: m.ClosuresPage })));
 const HistoryPage = lazyPage(() => import("./screens/History").then((m) => ({ default: m.HistoryPage })));
 const HistoryVisitPage = lazyPage(() => import("./screens/History").then((m) => ({ default: m.HistoryVisitPage })));
 const TimePage = lazyPage(() => import("./screens/Time").then((m) => ({ default: m.TimePage })));
@@ -122,6 +123,7 @@ export function App() {
                 <Route path="/admin/trainees" element={<AdminOnly><TraineesPage /></AdminOnly>} />
                 <Route path="/admin/shows" element={<AdminOnly><ShowsPage /></AdminOnly>} />
                 <Route path="/admin/schedule" element={<AdminOnly><WeeklySchedulePage /></AdminOnly>} />
+                <Route path="/admin/closures" element={<AdminOnly><ClosuresPage /></AdminOnly>} />
                 <Route path="/admin/coverage" element={<AdminOnly><CoveragePage /></AdminOnly>} />
                 <Route path="/admin/charges" element={<AdminOnly><ChargesPage /></AdminOnly>} />
                 <Route path="/admin/checklist" element={<AdminOnly><ChecklistPage /></AdminOnly>} />

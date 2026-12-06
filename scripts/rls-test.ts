@@ -1206,7 +1206,7 @@ async function main() {
   assert(afterTitle.rows[0].title === beforeTitle, "a template edit changed an open visit snapshot");
 
   // Trip pay is applied after the earlier checks. 0017 sets UofT hours, which those checks still expect to be unset.
-  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql", "0027_inventory_tx_read.sql", "0028_rbc_powder_history_line.sql", "0029_charge_sites.sql"]) {
+  for (const file of ["0017_coverage_charges.sql", "0018_edit_charges.sql", "0019_tech_warehouse_recount.sql", "0020_trip_pay.sql", "0021_fix_distinct_sites_search_path.sql", "0022_checklist_wording.sql", "0023_weekly_schedule.sql", "0024_set_stock_flag.sql", "0025_warehouse_orders.sql", "0026_cancel_warehouse_order.sql", "0027_inventory_tx_read.sql", "0028_rbc_powder_history_line.sql", "0029_charge_sites.sql", "0030_site_closures.sql"]) {
     await db.exec(readFileSync(resolve(root, "supabase/migrations", file), "utf8"));
   }
 
@@ -1642,6 +1642,35 @@ async function main() {
     ),
     "a live tech charged a practice kiosk",
   );
+
+  await db.exec(`update public.people set mode = 'live' where id in ('${ADMIN}', '${TECH}')`);
+  const closureKey = crypto.randomUUID();
+  const closure = await asUser<{ id: string }>(
+    ADMIN,
+    `select (public.save_site_closure(null, '${sinai}', '2026-12-19', '2027-01-10', 'Holiday', '${closureKey}'::uuid)->>'id') as id`,
+  );
+  assert(Boolean(closure.rows[0]?.id), "an admin could not save a closure");
+  assert(
+    await errorIncludes(TECH, `select public.save_site_closure(null, '${sinai}', '2026-12-19', '2026-12-20', 'nope', '${crypto.randomUUID()}'::uuid)`, "Not allowed"),
+    "a tech saved a closure",
+  );
+  const readable = await asUser<{ note: string }>(TECH, `select note from public.site_closures where id = '${closure.rows[0].id}'`);
+  assert(readable.rows[0]?.note === "Holiday", "a tech could not read the closure");
+  assert(
+    await errorIncludes(TECH, `select public.request_coverage('${sinai}', '2026-12-21', 'cover', '${crypto.randomUUID()}'::uuid)`, "Building closed"),
+    "coverage was requested on a closed day",
+  );
+  assert(
+    await errorIncludes(
+      TECH,
+      `insert into public.service_sessions (site_id, person_id, service_date, status, is_sandbox) values ('${sinai}', '${TECH}', '2026-12-21', 'open', false)`,
+      "Building closed",
+    ),
+    "a tech started a visit on a closed day",
+  );
+  await asUser(ADMIN, `select public.remove_site_closure('${closure.rows[0].id}')`);
+  const gone = await db.query<{ n: number }>(`select count(*)::int as n from public.site_closures where id = '${closure.rows[0].id}'`);
+  assert(gone.rows[0].n === 0, "an admin could not remove a closure");
 
   console.log("RLS checks passed");
   await db.close();
