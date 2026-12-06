@@ -1,3 +1,5 @@
+import { closedVisitLabel } from "./closures";
+
 export type CadenceType =
   | "every_visit"
   | "every_n_days"
@@ -149,6 +151,9 @@ export type VisitInput = {
   visitInProgress?: boolean;
   /** Closed without completing, dated today. */
   incompleteToday?: boolean;
+  /** Today falls inside a building closure. Not due, and not a missed visit. */
+  buildingClosed?: boolean;
+  closureNote?: string | null;
   /** Toronto time already formatted, when this site has a completed visit today. */
   completedTodayTime?: string | null;
 };
@@ -217,6 +222,18 @@ export function visitStatus(input: VisitInput): VisitStatus {
       beforeOpening: false,
       lateForShow: false,
       label: "Offline for the season",
+      softHint: null,
+      softHintActive: false,
+    };
+  }
+
+  if (input.buildingClosed && !input.visitInProgress) {
+    return {
+      due: false,
+      missed: false,
+      beforeOpening: false,
+      lateForShow: false,
+      label: closedVisitLabel(input.closureNote),
       softHint: null,
       softHintActive: false,
     };

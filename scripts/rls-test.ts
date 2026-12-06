@@ -1967,6 +1967,36 @@ async function main() {
   const feedAfter = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === payPerson);
   assert(feedAfter != null && !JSON.stringify(feedAfter).includes('"paid"'), "the payroll feed reported an undone week as paid");
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0033_site_closures.sql"), "utf8"));
+  await db.exec(`update public.people set mode = 'live' where id in ('${ADMIN}', '${TECH}')`);
+  const closureKey = crypto.randomUUID();
+  const closure = await asUser<{ id: string }>(
+    ADMIN,
+    `select (public.save_site_closure(null, '${sinai}', '2026-12-19', '2027-01-10', 'Holiday', '${closureKey}'::uuid)->>'id') as id`,
+  );
+  assert(Boolean(closure.rows[0]?.id), "an admin could not save a closure");
+  assert(
+    await errorIncludes(TECH, `select public.save_site_closure(null, '${sinai}', '2026-12-19', '2026-12-20', 'nope', '${crypto.randomUUID()}'::uuid)`, "Not allowed"),
+    "a tech saved a closure",
+  );
+  const readable = await asUser<{ note: string }>(TECH, `select note from public.site_closures where id = '${closure.rows[0].id}'`);
+  assert(readable.rows[0]?.note === "Holiday", "a tech could not read the closure");
+  assert(
+    await errorIncludes(TECH, `select public.request_coverage('${sinai}', '2026-12-21', 'cover', '${crypto.randomUUID()}'::uuid)`, "Building closed"),
+    "coverage was requested on a closed day",
+  );
+  assert(
+    await errorIncludes(
+      TECH,
+      `insert into public.service_sessions (site_id, person_id, service_date, status, is_sandbox) values ('${sinai}', '${TECH}', '2026-12-21', 'open', false)`,
+      "Building closed",
+    ),
+    "a tech started a visit on a closed day",
+  );
+  await asUser(ADMIN, `select public.remove_site_closure('${closure.rows[0].id}')`);
+  const gone = await db.query<{ n: number }>(`select count(*)::int as n from public.site_closures where id = '${closure.rows[0].id}'`);
+  assert(gone.rows[0].n === 0, "an admin could not remove a closure");
+
   console.log("RLS checks passed");
   await db.close();
 }

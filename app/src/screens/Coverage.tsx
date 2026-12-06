@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { loadSites } from "../data";
-import { SITES_KEY } from "../lib/queryKeys";
+import { loadSiteClosures, loadSites, toClosureSpans } from "../data";
+import { closureFor, closedVisitLabel } from "../lib/closures";
+import { CLOSURES_KEY, SITES_KEY } from "../lib/queryKeys";
 import { inPractice } from "../lib/access";
 import { canCancelCoverage, canClaimCoverage, coverageLabel, openCoverage, type CoverageRow } from "../lib/coverage";
 import { torontoNow } from "../lib/dates";
@@ -25,6 +26,10 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
   const [note, setNote] = useState("");
 
   const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
+  const closuresQuery = useQuery({
+    queryKey: [...CLOSURES_KEY, practice],
+    queryFn: () => loadSiteClosures(practice),
+  });
   const people = useQuery({
     queryKey: ["people-coverage"],
     queryFn: async () => {
@@ -47,7 +52,9 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
   });
 
   const modeSites = (sites.data ?? []).filter((site) => site.is_sandbox === practice);
-  const open = openCoverage(rows.data ?? [], today);
+  const closures = toClosureSpans(closuresQuery.data ?? []);
+  const chosenClosure = siteId && date ? closureFor(closures, siteId, date) : null;
+  const open = openCoverage(rows.data ?? [], today, closures);
 
   function personName(id: string | null): string {
     if (!id) return "Someone";
@@ -58,6 +65,10 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
     await runPending(pendingGate, setBusy, "request", async () => {
       if (!siteId || !date) {
         setError("Pick a site and a date.");
+        return;
+      }
+      if (closureFor(closures, siteId, date)) {
+        setError(closedVisitLabel(closureFor(closures, siteId, date)?.note));
         return;
       }
       setError("");
@@ -122,7 +133,8 @@ export function CoveragePage({ bare = false }: { bare?: boolean }) {
         <Field label="Note">
           <input className={inputClass} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" />
         </Field>
-        <Button disabled={Boolean(busy)} onClick={() => void request()}>{busy === "request" ? "Saving…" : "Request coverage"}</Button>
+        {chosenClosure ? <p className="mb-3 text-sm font-medium text-stone-700">{closedVisitLabel(chosenClosure.note)}</p> : null}
+        <Button disabled={Boolean(busy) || Boolean(chosenClosure)} onClick={() => void request()}>{busy === "request" ? "Saving…" : "Request coverage"}</Button>
       </Card>
       <Card className="mt-4">
         <h2 className="font-semibold">Open requests</h2>
