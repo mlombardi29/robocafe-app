@@ -34,19 +34,21 @@ type EditDraft = {
   paid: boolean;
 };
 
-function SiteChecks({
+export function SiteChecks({
   sites,
   pick,
   onChange,
+  legend = "Kiosks",
 }: {
   sites: { id: string; short_name: string }[];
   pick: SitePick;
   onChange: (pick: SitePick) => void;
+  legend?: string;
 }) {
   const ids = sites.map((site) => site.id);
   return (
     <fieldset className="mb-4">
-      <legend className="mb-1 text-sm font-medium text-stone-600">Kiosks</legend>
+      <legend className="mb-1 text-sm font-medium text-stone-600">{legend}</legend>
       <div className="grid gap-2">
         <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-stone-50 px-3">
           <input type="checkbox" checked={pick.all} onChange={() => onChange(pick.all ? { all: false, siteIds: [] } : sitePickAll(ids))} />

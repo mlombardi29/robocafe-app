@@ -2,11 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
+import { loadSites } from "../data";
 import { inPractice } from "../lib/access";
 import { formatClockRange, formatVisitDay } from "../lib/correctionGlance";
+import { type SitePick } from "../lib/charges";
 import { torontoNow } from "../lib/dates";
 import { amountForWorkedShift, hourlyRateForWorkedShift, isCoveredShift, money, type PayRate } from "../lib/pay";
-import { ChargesPage } from "./Charges";
+import { PAY_SITE_FILTER_NOTE, chargePaySites, payLineVisible, paySiteLabel, tripPaySites } from "../lib/paySiteView";
+import { SITES_KEY } from "../lib/queryKeys";
+import { ChargesPage, SiteChecks } from "./Charges";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
 import { durationLabel, durationMinutes } from "../lib/timeRange";
@@ -40,6 +44,9 @@ type PayCharge = {
   is_sandbox?: boolean;
   trip_log_id?: string | null;
   payment_id?: string | null;
+  site_id?: string | null;
+  all_sites?: boolean;
+  charge_sites?: { site_id: string }[] | null;
 };
 type TechCharge = {
   id: string;
@@ -131,6 +138,8 @@ export function PayrollPage() {
   const [busy, setBusy] = useState("");
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [paidOn, setPaidOn] = useState(today);
+  const [sitePick, setSitePick] = useState<SitePick>({ all: true, siteIds: [] });
+  const [sitesOpen, setSitesOpen] = useState(false);
 
   const people = useQuery({
     queryKey: ["pay-people"],
@@ -203,6 +212,11 @@ export function PayrollPage() {
   const charges = useQuery({
     queryKey: ["pay-charges", practice],
     queryFn: async () => {
+      const withSites = await supabase
+        .from("charges")
+        .select("id, person_id, amount, note, created_at, voided, paid, is_sandbox, trip_log_id, payment_id, site_id, all_sites, charge_sites(site_id)")
+        .eq("is_sandbox", practice);
+      if (!withSites.error) return (withSites.data ?? []) as PayCharge[];
       const full = await supabase
         .from("charges")
         .select("id, person_id, amount, note, created_at, voided, paid, is_sandbox, trip_log_id, payment_id")
@@ -216,23 +230,37 @@ export function PayrollPage() {
       return ((basic.data ?? []) as PayCharge[]).map((row) => ({ ...row, voided: false, trip_log_id: null, payment_id: null }));
     },
   });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: loadSites });
 
   const visibleShifts = (shifts.data ?? []).filter((row) => row.is_sandbox === practice);
   const visibleTrips = useMemo(() => trips.data ?? [], [trips.data]);
   const visibleCharges = useMemo(() => charges.data ?? [], [charges.data]);
   const tripById = useMemo(() => new Map(visibleTrips.map((row) => [row.id, row])), [visibleTrips]);
+  const modeSites = (sites.data ?? []).filter((site) => site.is_sandbox === practice);
+  const siteName = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const site of sites.data ?? []) names.set(site.id, site.short_name);
+    return names;
+  }, [sites.data]);
+  const shownShifts = visibleShifts.filter((row) => payLineVisible({ siteIds: row.site_id ? [row.site_id] : [] }, sitePick));
+  const shownTrips = visibleTrips.filter((row) => payLineVisible(tripPaySites((row.trip_log_sites ?? []).map((link) => link.site_id)), sitePick));
+  const shownCharges = visibleCharges.filter((row) => {
+    const trip = row.trip_log_id ? tripById.get(row.trip_log_id) : undefined;
+    return payLineVisible(chargePaySites(row, (trip?.trip_log_sites ?? []).map((link) => link.site_id)), sitePick);
+  });
+  const longSiteList = modeSites.length > 6;
   const personIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const row of visibleShifts) ids.add(row.person_id);
-    for (const row of visibleTrips) if (!row.voided) ids.add(row.person_id);
-    for (const row of visibleCharges) {
+    for (const row of shownShifts) ids.add(row.person_id);
+    for (const row of shownTrips) if (!row.voided) ids.add(row.person_id);
+    for (const row of shownCharges) {
       if (row.voided) continue;
       const trip = row.trip_log_id ? tripById.get(row.trip_log_id) : undefined;
       const date = trip?.trip_on || (row.created_at ? torontoNow(new Date(row.created_at)).today : "");
       if (inPayPeriod(date, week)) ids.add(row.person_id);
     }
     return [...ids];
-  }, [visibleShifts, visibleTrips, visibleCharges, tripById, week]);
+  }, [shownShifts, shownTrips, shownCharges, tripById, week]);
 
   function ratesFor(personId: string): PayRate[] {
     return (rates.data ?? [])
@@ -245,6 +273,10 @@ export function PayrollPage() {
   }
 
   async function markPaid(personId: string, personShifts: Shift[], existingId: string | undefined, locked: boolean, hasOtherPay: boolean) {
+    if (!sitePick.all) {
+      setError("Check All to mark this week paid. Choosing kiosks only changes this view.");
+      return;
+    }
     setBusy(personId);
     setError("");
     let id = existingId;
@@ -314,6 +346,10 @@ export function PayrollPage() {
     setError("");
   }
 
+  const siteSummary = sitePick.all
+    ? "All"
+    : modeSites.filter((site) => sitePick.siteIds.includes(site.id)).map((site) => site.short_name).join(", ") || "None";
+
   return (
     <Screen>
       <BackLink to="/admin">Admin</BackLink>
@@ -357,10 +393,36 @@ export function PayrollPage() {
       <Field label="Date paid">
         <input className={inputClass} type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
       </Field>
+      <div className="mb-4">
+        {longSiteList ? (
+          <button
+            type="button"
+            className="mb-2 flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm ring-1 ring-black/5"
+            aria-expanded={sitesOpen}
+            onClick={() => setSitesOpen((open) => !open)}
+          >
+            <span>
+              <span className="block text-sm font-medium text-stone-600">Show pay for</span>
+              <span className="font-semibold">{siteSummary}</span>
+            </span>
+            <span className="text-sm font-semibold text-[var(--accent)]">{sitesOpen ? "Hide" : "Show"}</span>
+          </button>
+        ) : null}
+        {!longSiteList || sitesOpen ? (
+          <SiteChecks
+            legend={longSiteList ? "Kiosks to include" : "Show pay for"}
+            sites={modeSites}
+            pick={sitePick}
+            onChange={setSitePick}
+          />
+        ) : null}
+        {sitePick.all ? null : <p className="text-sm text-stone-600">{PAY_SITE_FILTER_NOTE}</p>}
+      </div>
       <div className="grid gap-3">
         {personIds.map((personId) => {
           const person = (people.data ?? []).find((row) => row.id === personId);
-          const personShifts = visibleShifts.filter((row) => row.person_id === personId);
+          const personShifts = shownShifts.filter((row) => row.person_id === personId);
+          const submitShifts = visibleShifts.filter((row) => row.person_id === personId);
           const run = (runs.data ?? []).find((row) => row.person_id === personId && row.is_sandbox === practice && !row.voided);
           const locked = run?.status === "submitted" || run?.status === "paid";
           const paid = run?.status === "paid";
@@ -370,19 +432,21 @@ export function PayrollPage() {
             from: week.from,
             to: week.to,
             shifts: [],
-            trips: visibleTrips.filter((row) => row.person_id === personId).map((row) => ({
+            trips: shownTrips.filter((row) => row.person_id === personId).map((row) => ({
               ...asPeriodTrip(row),
               paymentStatus: row.payment_id && paid ? "paid" : null,
             })),
-            reimbursements: visibleCharges.filter((row) => row.person_id === personId && !row.voided).map((row) => {
+            reimbursements: shownCharges.filter((row) => row.person_id === personId && !row.voided).map((row) => {
               const trip = row.trip_log_id ? tripById.get(row.trip_log_id) : undefined;
               const held = Boolean(trip && !trip.voided && !trip.receipt_received_at);
+              const sitesForLine = chargePaySites(row, (trip?.trip_log_sites ?? []).map((link) => link.site_id));
               return {
                 date: trip?.trip_on || (row.created_at ? torontoNow(new Date(row.created_at)).today : ""),
                 note: row.note?.trim() || "Reimbursement",
                 amount: row.amount == null ? null : Number(row.amount),
                 held,
                 alreadyPaid: Boolean(row.paid) && !held,
+                siteLabel: paySiteLabel(sitesForLine, (id) => siteName.get(id) ?? ""),
               };
             }),
           });
@@ -414,10 +478,10 @@ export function PayrollPage() {
                       <p className="mt-1 text-sm font-semibold text-emerald-800">{paying ? "Paid" : "Not yet paid"}</p>
                     ) : (
                       <div className="mt-2 grid grid-cols-2 gap-2">
-                        <Button tone={paying ? "primary" : "quiet"} disabled={locked || Boolean(busy)} onClick={() => setPicked((current) => ({ ...current, [shift.id]: true }))}>
+                        <Button tone={paying ? "primary" : "quiet"} disabled={locked || Boolean(busy) || !sitePick.all} onClick={() => setPicked((current) => ({ ...current, [shift.id]: true }))}>
                           Pay
                         </Button>
-                        <Button tone={!paying ? "primary" : "quiet"} disabled={locked || Boolean(busy)} onClick={() => setPicked((current) => ({ ...current, [shift.id]: false }))}>
+                        <Button tone={!paying ? "primary" : "quiet"} disabled={locked || Boolean(busy) || !sitePick.all} onClick={() => setPicked((current) => ({ ...current, [shift.id]: false }))}>
                           Not yet paid
                         </Button>
                       </div>
@@ -461,6 +525,7 @@ export function PayrollPage() {
                   <p className="font-medium">{row.note}<SampleMark note={row.note} /></p>
                   <p className="text-sm text-stone-600">
                     {formatVisitDay(row.date)}
+                    {row.siteLabel ? ` · ${row.siteLabel}` : ""}
                     {row.amount == null ? "" : ` · ${money(row.amount)}`}
                     {row.held ? " · Waiting for receipt" : ""}
                     {row.alreadyPaid ? " · Paid" : ""}
@@ -478,14 +543,19 @@ export function PayrollPage() {
               ) : null}
               {run?.paid_on ? <p className="text-sm text-stone-600">Paid {run.paid_on}</p> : null}
               {paid ? null : (
-                <Button className="mt-3 w-full" disabled={busy === personId} onClick={() => void markPaid(personId, personShifts, run?.id, Boolean(locked), hasOtherPay)}>
-                  {busy === personId ? "Saving…" : "Mark paid"}
-                </Button>
+                <>
+                  <Button className="mt-3 w-full" disabled={busy === personId || !sitePick.all} onClick={() => void markPaid(personId, submitShifts, run?.id, Boolean(locked), hasOtherPay)}>
+                    {busy === personId ? "Saving…" : "Mark paid"}
+                  </Button>
+                  {sitePick.all ? null : <p className="mt-2 text-sm text-stone-600">Check All to mark this week paid.</p>}
+                </>
               )}
             </Card>
           );
         })}
-        {!shifts.isLoading && !trips.isLoading && personIds.length === 0 ? <p className="text-stone-600">Nothing to pay in that week.</p> : null}
+        {!shifts.isLoading && !trips.isLoading && personIds.length === 0 ? (
+          <p className="text-stone-600">{sitePick.all ? "Nothing to pay in that week." : "Nothing to pay for those kiosks."}</p>
+        ) : null}
       </div>
       <ErrorText>{error}</ErrorText>
     </Screen>

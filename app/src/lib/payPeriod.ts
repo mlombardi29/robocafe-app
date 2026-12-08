@@ -37,6 +37,8 @@ export type PeriodReimbursement = {
   alreadyPaid?: boolean;
   /** Kiosks named on the charge. The amount is still counted once. */
   sites?: string[];
+  /** Kiosk names for the pay screen. Not used in the total. */
+  siteLabel?: string;
 };
 
 export type PayPeriodDetail = {

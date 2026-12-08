@@ -10,6 +10,11 @@ import { correctionGlance } from "../lib/correctionGlance";
 import { CorrectionGlanceView } from "../screens/CorrectionGlance";
 import { TodayView } from "../screens/Home";
 import { PayPeriodDetailView } from "../screens/Payroll";
+import { SiteChecks } from "../screens/Charges";
+import { sitePickAll, type SitePick } from "../lib/charges";
+import { PAY_SITE_FILTER_NOTE, payLineVisible, type PayLineSites } from "../lib/paySiteView";
+import { money } from "../lib/pay";
+import { sumMoney } from "../lib/payPeriod";
 import { LowOutListView, ReorderBanner, StockGlanceView, WarehouseListView } from "../screens/stockViews";
 import { toWarehouseRow } from "../lib/stockGlance";
 import { PreviewTabs } from "../navIcons";
@@ -603,40 +608,74 @@ function PayLook() {
   );
 }
 
+const previewPaySites = [
+  { id: "sinai", short_name: "Sinai" },
+  { id: "uoft", short_name: "UofT" },
+  { id: "rbc", short_name: "RBC" },
+];
+
+const previewPayLines: {
+  key: string;
+  section: "Shifts" | "Trips" | "Reimbursements";
+  title: string;
+  detail: string;
+  amount: number;
+  sites: PayLineSites;
+}[] = [
+  { key: "uoft", section: "Shifts", title: "Mon Nov 9 · UofT", detail: "9:05 AM–10:10 AM · 65 min · $22.00/hr · $23.83 · Scheduled", amount: 23.83, sites: { siteIds: ["uoft"] } },
+  { key: "sinai", section: "Shifts", title: "Wed Nov 11 · Sinai", detail: "2:00 PM–3:20 PM · 80 min · $22.00/hr · $29.33 · Covered", amount: 29.33, sites: { siteIds: ["sinai"] } },
+  { key: "milk", section: "Trips", title: "Wed Nov 11 · Milk run · Sinai, UofT", detail: "$10.00 · Receipt not in yet", amount: 10, sites: { siteIds: ["sinai", "uoft"] } },
+  { key: "pickup", section: "Trips", title: "Thu Nov 12 · Warehouse pickup", detail: "$12.00", amount: 12, sites: { siteIds: [], unsited: true } },
+  { key: "milk-cost", section: "Reimbursements", title: "Milk run", detail: "Wed Nov 11 · Sinai, UofT · $6.40 · Waiting for receipt", amount: 0, sites: { siteIds: ["sinai", "uoft"] } },
+  { key: "cups", section: "Reimbursements", title: "Cups", detail: "Tue Nov 10 · All kiosks · $12.50 · Paid", amount: 12.5, sites: { siteIds: [], allSites: true } },
+];
+
 function PayrollLook() {
+  const [pick, setPick] = useState<SitePick>({ all: true, siteIds: previewPaySites.map((site) => site.id) });
+  const shown = previewPayLines.filter((line) => payLineVisible(line.sites, pick));
+  const sections = ["Shifts", "Trips", "Reimbursements"] as const;
+  const total = sumMoney(shown.map((line) => line.amount));
   return (
     <Screen>
       <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
       <Title sub="Nov 9 to Nov 15. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own.">Weekly pay review</Title>
       <p className="mb-4 font-semibold text-[var(--accent)]">Pay rates</p>
+      <SiteChecks
+        legend="Show pay for"
+        sites={previewPaySites}
+        pick={pick.all ? sitePickAll(previewPaySites.map((site) => site.id)) : pick}
+        onChange={setPick}
+      />
+      {pick.all ? null : <p className="mb-4 text-sm text-stone-600">{PAY_SITE_FILTER_NOTE}</p>}
       <Card>
         <p className="text-lg font-semibold">Kajsa</p>
-        <p className="mt-3 font-medium">Mon Nov 9 · UofT</p>
-        <p className="text-sm text-stone-600">9:05 AM–10:10 AM · 65 min · $22.00/hr · $23.83 · Scheduled</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <Button>Pay</Button>
-          <Button tone="quiet">Not yet paid</Button>
-        </div>
-        <p className="mt-3 font-medium">Wed Nov 11 · Sinai</p>
-        <p className="text-sm text-stone-600">2:00 PM–3:20 PM · 80 min · $22.00/hr · $29.33 · Covered</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <Button>Pay</Button>
-          <Button tone="quiet">Not yet paid</Button>
-        </div>
-        <p className="mt-3 font-semibold">Shifts $53.16</p>
-        <h3 className="mt-4 font-semibold">Trips</h3>
-        <p className="mt-2 font-medium">Wed Nov 11 · Milk run · Sinai, UofT</p>
-        <p className="text-sm text-stone-600">$10.00 · Receipt not in yet</p>
-        <p className="mt-2 font-semibold">Trips $10.00</p>
-        <h3 className="mt-4 font-semibold">Reimbursements</h3>
-        <p className="mt-2 font-medium">Milk run</p>
-        <p className="text-sm text-stone-600">Wed Nov 11 · $6.40 · Waiting for receipt</p>
-        <p className="mt-2 font-medium">Cups</p>
-        <p className="text-sm text-stone-600">Tue Nov 10 · $12.50 · Paid</p>
-        <p className="mt-2 font-semibold">Reimbursements $12.50</p>
-        <p className="mt-3 text-lg font-semibold">To pay $75.66</p>
-        <p className="text-sm text-stone-600">Includes $12.50 already paid on Charges. Marking this week paid will not pay that again.</p>
-        <Button className="mt-3 w-full">Mark paid</Button>
+        {sections.map((section) => {
+          const rows = shown.filter((line) => line.section === section);
+          const sectionTotal = sumMoney(rows.map((line) => line.amount));
+          return (
+            <div key={section}>
+              <h3 className={`font-semibold ${section === "Shifts" ? "mt-3" : "mt-4"}`}>{section}</h3>
+              {rows.length === 0 ? <p className="mt-2 text-sm text-stone-600">No {section.toLowerCase()}</p> : null}
+              {rows.map((line) => (
+                <div key={line.key}>
+                  <p className="mt-3 font-medium">{line.title}</p>
+                  <p className="text-sm text-stone-600">{line.detail}</p>
+                  {section === "Shifts" ? (
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <Button disabled={!pick.all}>Pay</Button>
+                      <Button tone="quiet" disabled={!pick.all}>Not yet paid</Button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+              <p className="mt-2 font-semibold">{section} {money(sectionTotal)}</p>
+            </div>
+          );
+        })}
+        <p className="mt-3 text-lg font-semibold">To pay {money(total)}</p>
+        {pick.all ? <p className="text-sm text-stone-600">Includes $12.50 already paid on Charges. Marking this week paid will not pay that again.</p> : null}
+        <Button className="mt-3 w-full" disabled={!pick.all}>Mark paid</Button>
+        {pick.all ? null : <p className="mt-2 text-sm text-stone-600">Check All to mark this week paid.</p>}
       </Card>
       <PreviewTabs active="Pay" admin />
     </Screen>
