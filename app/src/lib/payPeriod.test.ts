@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildPayPeriod, currentPayPeriod, finishedPayPeriod, lastCompletedPayPeriod, pastPayPeriods, previousPayPeriod, shiftPayPeriod } from "./payPeriod";
+import { buildPayPeriod, currentPayPeriod, finishedPayPeriod, lastCompletedPayPeriod, pastPayPeriods, previousPayPeriod, shiftPayPeriod, sumMoney } from "./payPeriod";
 import { rangeBounds } from "./timeRange";
 
 describe("pay periods", () => {
+  it("adds cent amounts without binary drift", () => {
+    expect(sumMoney([0.1, 0.2])).toBe(0.3);
+    expect(sumMoney([1.005])).toBe(1.01);
+  });
+
   it("uses the same Monday–Sunday window as payroll", () => {
     expect(currentPayPeriod("2026-11-21")).toEqual(rangeBounds("this-week", "2026-11-21"));
     expect(currentPayPeriod("2026-11-21")).toEqual({ from: "2026-11-16", to: "2026-11-22" });

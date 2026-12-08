@@ -85,9 +85,13 @@ export function inPayPeriod(date: string, period: PayWindow): boolean {
   return date >= period.from && date <= period.to;
 }
 
+/** Sum of cent amounts. Avoids binary-float drift when adding already-rounded dollars. */
 export function sumMoney(amounts: (number | null | undefined)[]): number {
-  const total = amounts.reduce<number>((sum, amount) => sum + (amount == null || Number.isNaN(amount) ? 0 : amount), 0);
-  return Math.round(total * 100) / 100;
+  const cents = amounts.reduce<number>((sum, amount) => {
+    if (amount == null || Number.isNaN(amount)) return sum;
+    return sum + Math.round(amount * 100 + 1e-8);
+  }, 0);
+  return cents / 100;
 }
 
 /**

@@ -39,10 +39,11 @@ export function rateForDay(rates: PayRate[], day: string): number | null {
   return match?.hourlyRate ?? null;
 }
 
-/** Dollars for a shift, rounded to the cent. */
+/** Dollars for a shift, rounded to the cent. Uses the rate in cents so 1.005 does not fall to 1.00. */
 export function lineAmount(minutes: number, hourlyRate: number): number {
   if (minutes < 0 || hourlyRate < 0) return 0;
-  return Math.round((minutes / 60) * hourlyRate * 100) / 100;
+  const rateCents = Math.round(hourlyRate * 100 + 1e-8);
+  return Math.round((minutes * rateCents) / 60) / 100;
 }
 
 export function money(amount: number | null): string {

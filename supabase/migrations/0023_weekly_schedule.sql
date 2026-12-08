@@ -2,7 +2,7 @@
 -- Not sandbox-specific. Admins edit it. Everyone signed in can read names through
 -- weekly_roster(), because people-row policies do not show coworkers' names.
 -- Initial days: Peter Mon/Tue/Sat/Sun, Imran Wed/Thu/Fri.
--- Lookup is by name or email. A missing person leaves those days empty.
+-- Lookup is by name. A missing person leaves those days empty.
 -- Re-running fills only days that are still empty, so a later edit is kept.
 -- Imran is often added after this file. The sample seed calls the same fill.
 
@@ -113,8 +113,7 @@ begin
   from public.people
   where active
     and (
-      lower(btrim(email)) = 'imran7757@yahoo.com'
-      or lower(btrim(goes_by)) = 'imran'
+      lower(btrim(goes_by)) = 'imran'
       or lower(full_name) like 'imran aslam%'
     );
   if v_count = 1 then
@@ -122,8 +121,7 @@ begin
     from public.people
     where active
       and (
-        lower(btrim(email)) = 'imran7757@yahoo.com'
-        or lower(btrim(goes_by)) = 'imran'
+        lower(btrim(goes_by)) = 'imran'
         or lower(full_name) like 'imran aslam%'
       );
     update public.weekly_assignments

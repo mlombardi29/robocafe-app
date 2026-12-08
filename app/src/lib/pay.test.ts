@@ -70,6 +70,7 @@ describe("pay", () => {
   it("rounds a shift to the cent", () => {
     expect(lineAmount(21, 20)).toBe(7);
     expect(lineAmount(90, 22)).toBe(33);
+    expect(lineAmount(60, 1.005)).toBe(1.01);
     expect(money(33)).toBe("$33.00");
   });
 

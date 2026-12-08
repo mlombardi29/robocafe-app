@@ -354,6 +354,7 @@ export function PayrollPage() {
         </Button>
       </div>
       <Link to="/admin/payroll/rates" className="mb-4 inline-block font-semibold text-[var(--accent)]">Pay rates</Link>
+      <Link to="/admin/payroll/export" className="mb-4 ml-4 inline-block font-semibold text-[var(--accent)]">Receipt export</Link>
       <Field label="Date paid">
         <input className={inputClass} type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
       </Field>

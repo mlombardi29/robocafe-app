@@ -324,7 +324,7 @@ async function main() {
 
   await full.query(
     `insert into public.people (id, auth_user_id, full_name, goes_by, email, role, active, mode)
-     values ($1, $1, 'Imran Aslam', 'Imran', 'imran7757@yahoo.com', 'tech', true, 'live')`,
+     values ($1, $1, 'Imran Aslam', 'Imran', 'imran@example.com', 'tech', true, 'live')`,
     [IMRAN],
   );
   psqlOk(fullUrl, readFileSync(resolve(root, "supabase/scripts/sample-pay-v1.sql"), "utf8"));
@@ -371,7 +371,7 @@ async function main() {
     `insert into public.people (id, auth_user_id, full_name, goes_by, email, role, active, mode) values
       ($1, $1, 'Admin Example', 'Admin', 'admin@example.com', 'admin', true, 'live'),
       ($2, $2, 'Peter Example', 'Peter', 'peter@example.com', 'tech', true, 'live'),
-      ($3, $3, 'Imran Aslam', 'Imran', 'imran7757@yahoo.com', 'tech', true, 'live')`,
+      ($3, $3, 'Imran Aslam', 'Imran', 'imran@example.com', 'tech', true, 'live')`,
     [ADMIN, PETER, IMRAN],
   );
   apply(liveUrl, ["0023_weekly_schedule.sql"]);
