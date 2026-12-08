@@ -292,6 +292,17 @@ begin
           and n.status = 'ready'
       ), 0) as labour_hours,
       coalesce((
+        select sum(round(n.qty_hours * d.hourly_rate, 2))
+        from numbered n
+        join day_rates d
+          on d.person_id = n.person_id
+         and d.service_date = n.service_date
+        where n.person_id = p.person_id
+          and n.section = 'labour'
+          and n.status = 'ready'
+          and d.hourly_rate is not null
+      ), 0) as labour_pay,
+      coalesce((
         select sum(case when n.item_label = 'Milk Run' then 10 else 12 end)
         from numbered n
         where n.person_id = p.person_id
@@ -514,16 +525,13 @@ begin
             'labour_pay', case
               when r.labour_hours = 0 then 0
               when r.rate_count > 1 or r.day_missing or r.hourly_rate is null then null
-              else round(r.labour_hours * r.hourly_rate, 2)
+              else r.labour_pay
             end,
             'pickup_pay', r.pickup_pay,
             'reimbursements', r.reimbursements,
             'grand_total', case
               when r.labour_hours > 0 and (r.rate_count > 1 or r.day_missing or r.hourly_rate is null) then null
-              else round(coalesce(case
-                when r.labour_hours = 0 then 0
-                else round(r.labour_hours * r.hourly_rate, 2)
-              end, 0) + r.pickup_pay + r.reimbursements, 2)
+              else r.labour_pay + r.pickup_pay + r.reimbursements
             end
           )
         )

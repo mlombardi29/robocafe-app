@@ -39,11 +39,18 @@ export function rateForDay(rates: PayRate[], day: string): number | null {
   return match?.hourlyRate ?? null;
 }
 
-/** Dollars for a shift, rounded to the cent. Uses the rate in cents so 1.005 does not fall to 1.00. */
+/** Hours on the receipt: nearest minute, then two decimals. 40 minutes is 0.67. */
+export function receiptHours(minutes: number): number {
+  if (!Number.isFinite(minutes) || minutes <= 0) return 0;
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+/** One receipt line: round(hours × rate, 2). A week is the sum of these lines. */
 export function lineAmount(minutes: number, hourlyRate: number): number {
-  if (minutes < 0 || hourlyRate < 0) return 0;
+  if (minutes < 0 || hourlyRate < 0 || !Number.isFinite(hourlyRate)) return 0;
+  const hourHundredths = Math.round(receiptHours(minutes) * 100);
   const rateCents = Math.round(hourlyRate * 100 + 1e-8);
-  return Math.round((minutes * rateCents) / 60) / 100;
+  return Math.round((hourHundredths * rateCents) / 100) / 100;
 }
 
 export function money(amount: number | null): string {

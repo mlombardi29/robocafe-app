@@ -34,7 +34,7 @@ The response is JSON:
   - `lines[]` in paste order. `line_number` starts at 1 inside each section.
   - `totals`: `labour_hours`, `labour_pay`, `pickup_pay`, `reimbursements`, `grand_total`
 
-`labour_pay` is the pasted hours times that one rate, rounded to the cent once. It matches G26, which is the sum of hours × rate. It is not the sum of each line's displayed currency amount, and it is not the raw-minute amount. It is null when labour exists and there is no single rate. `pickup_pay` uses the template flats: $10 for each Milk Run and $12 for each Warehouse Pick Up. `reimbursements` is the sum of Supplies amounts, each already in cents. `grand_total` is labour pay plus pickup pay plus reimbursements.
+`labour_pay` is the sum of each line's `round(hours × rate, 2)`. Forty minutes is 0.67 hours, and 0.67 × $28 is $18.76. The week total is that sum, so it matches adding the labour lines. It is null when labour exists and there is no single rate. `pickup_pay` uses the template flats: $10 for each Milk Run and $12 for each Warehouse Pick Up. `reimbursements` is the sum of Supplies amounts, each already in cents. `grand_total` is labour pay plus pickup pay plus reimbursements.
 
 Line rules:
 

@@ -1822,6 +1822,72 @@ async function main() {
   });
   assert(serviceFeed.week_start === "2026-12-07", "the service role could not read the feed");
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0031_pay_run_receipt_hours.sql"), "utf8"));
+  const payPerson = "55555555-5555-4555-8555-555555555555";
+  const otherRate = "66666666-6666-4666-8666-666666666666";
+  await db.exec(`
+    insert into public.people (id, auth_user_id, full_name, goes_by, role, active, mode) values
+      ('${payPerson}', '${payPerson}', 'Pay Check', 'Pay', 'tech', true, 'live'),
+      ('${otherRate}', '${otherRate}', 'Rate Check', 'Rate', 'tech', true, 'live');
+    insert into public.pay_rates (person_id, hourly_rate, effective_on, is_sandbox) values
+      ('${payPerson}', 28, '2026-01-01', false),
+      ('${otherRate}', 27.50, '2026-01-01', false);
+    insert into public.service_sessions (id, site_id, person_id, service_date, status, start_at, end_at, is_sandbox) values
+      ('d1111111-1111-4111-8111-111111111111', '${sinai}', '${payPerson}', '2026-12-08', 'completed', '2026-12-08 15:00:00+00', '2026-12-08 15:40:00+00', false),
+      ('d2222222-2222-4222-8222-222222222222', '${sinai}', '${payPerson}', '2026-12-09', 'completed', '2026-12-09 15:00:00+00', '2026-12-09 15:40:00+00', false),
+      ('d3333333-3333-4333-8333-333333333333', '${sinai}', '${otherRate}', '2026-12-08', 'completed', '2026-12-08 16:00:00+00', '2026-12-08 16:40:00+00', false),
+      ('d4444444-4444-4444-8444-444444444444', '${sinai}', '${otherRate}', '2026-12-09', 'completed', '2026-12-09 16:00:00+00', '2026-12-09 16:40:00+00', false);
+  `);
+  const oneLine = await asUser<{ amount: string; hours: string }>(
+    ADMIN,
+    `select (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'amount') as amount,
+    (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'hours') as hours`,
+  );
+  assert(Number(oneLine.rows[0].amount) === 18.76 && Number(oneLine.rows[0].hours) === 0.67, `40 minutes at $28 was ${oneLine.rows[0].amount} over ${oneLine.rows[0].hours} h`);
+  const twoLines = await asUser<{ amount: string; hours: string }>(
+    ADMIN,
+    `select (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'amount') as amount,
+    (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'hours') as hours`,
+  );
+  assert(Number(twoLines.rows[0].amount) === 37.52 && Number(twoLines.rows[0].hours) === 1.34, `two 40-minute lines were ${twoLines.rows[0].amount} over ${twoLines.rows[0].hours} h`);
+  const feedPay = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === payPerson);
+  assert(Number(feedPay?.totals.labour_pay) === 37.52 && Number(feedPay?.totals.labour_hours) === 1.34, "the feed did not match the pay run");
+  await asUser(
+    ADMIN,
+    `select public.save_pay_run(
+      '${otherRate}', '2026-12-07', '2026-12-13',
+      array['d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444']::uuid[],
+      '${crypto.randomUUID()}'
+    )`,
+  );
+  const odd = await db.query<{ amount: string; hours: string; line_sum: string }>(`
+    select p.amount::text, p.hours::text, sum(l.amount)::text as line_sum
+    from public.payments p
+    join public.payment_lines l on l.payment_id = p.id
+    where p.person_id = '${otherRate}' and p.voided = false
+    group by p.amount, p.hours
+  `);
+  assert(Number(odd.rows[0].amount) === 36.86 && Number(odd.rows[0].line_sum) === 36.86 && Number(odd.rows[0].hours) === 1.34, `two lines at $27.50 were ${odd.rows[0].amount}, lines ${odd.rows[0].line_sum}`);
+  const feedOdd = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === otherRate);
+  assert(Number(feedOdd?.totals.labour_pay) === 36.86, "the feed did not sum the $27.50 lines");
+  assert(await errorIncludes(TECH, `select public.save_pay_run('${payPerson}', '2026-12-07', '2026-12-13', '{}'::uuid[], '${crypto.randomUUID()}')`, "Not allowed"), "a tech saved a pay run");
+
   console.log("RLS checks passed");
   await db.close();
 }
