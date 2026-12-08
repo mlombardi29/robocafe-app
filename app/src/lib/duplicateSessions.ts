@@ -19,10 +19,24 @@ export type DupCluster = {
   rows: SessionDupRow[];
 };
 
-function startKey(startAt: string | null): string | null {
-  if (!startAt) return null;
-  // Same minute = same filed start (legacy used HH:MM strings).
-  return startAt.slice(0, 16);
+const STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/**
+ * UTC instant of the start, floored to the minute.
+ * Empty, offset-less, and unparseable values are null and are not a same-start match.
+ */
+export function startMinute(startAt: string | null | undefined): number | null {
+  if (startAt == null) return null;
+  const trimmed = startAt.trim().replace(" ", "T");
+  const match = trimmed.match(STAMP);
+  if (!match) return null;
+  let offset = match[2];
+  if (/^[+-]\d{2}$/.test(offset)) offset = `${offset}:00`;
+  else if (/^[+-]\d{4}$/.test(offset)) offset = `${offset.slice(0, 3)}:${offset.slice(3)}`;
+  else offset = offset.toUpperCase() === "Z" ? "Z" : offset;
+  const ms = Date.parse(`${match[1]}${offset}`);
+  if (!Number.isFinite(ms)) return null;
+  return Math.floor(ms / 60_000) * 60_000;
 }
 
 function durationMs(row: SessionDupRow): number {
@@ -54,8 +68,8 @@ function groupKey(row: SessionDupRow): string {
 }
 
 /**
- * Same site/day/tech with (a) identical start minute, or (b) created within 3 minutes
- * of each other when starts differ/blank — the old autosave/submit race.
+ * Same site/day/tech with (a) the same start minute, or (b) created within 3 minutes
+ * of each other when the starts differ. A missing or unreadable start is never a duplicate.
  */
 export function findDuplicateClusters(rows: SessionDupRow[]): DupCluster[] {
   const active = rows.filter((row) => row.status !== "voided");
@@ -72,16 +86,17 @@ export function findDuplicateClusters(rows: SessionDupRow[]): DupCluster[] {
 
     const byStart = new Map<string, SessionDupRow[]>();
     for (const row of list) {
-      const sk = startKey(row.start_at);
-      if (!sk) continue;
-      byStart.set(sk, [...(byStart.get(sk) ?? []), row]);
+      const minute = startMinute(row.start_at);
+      if (minute == null) continue;
+      const minuteKey = String(minute);
+      byStart.set(minuteKey, [...(byStart.get(minuteKey) ?? []), row]);
     }
     for (const [, cluster] of byStart) {
       if (cluster.length < 2) continue;
       cluster.forEach((row) => used.add(row.id));
       const keep = bestOfCluster(cluster);
       out.push({
-        key: `${key}|same-start|${startKey(keep.start_at) ?? "blank"}`,
+        key: `${key}|same-start|${startMinute(keep.start_at) ?? "blank"}`,
         keepId: keep.id,
         voidIds: cluster.filter((row) => row.id !== keep.id).map((row) => row.id),
         reason: "same-start",
@@ -90,7 +105,7 @@ export function findDuplicateClusters(rows: SessionDupRow[]): DupCluster[] {
     }
 
     const rest = list
-      .filter((row) => !used.has(row.id))
+      .filter((row) => !used.has(row.id) && startMinute(row.start_at) != null)
       .slice()
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     if (rest.length < 2) continue;
