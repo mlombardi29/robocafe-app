@@ -1814,9 +1814,36 @@ async function main() {
   const codes = new Set((overflow?.blockers ?? []).map((item) => item.code));
   assert(codes.has("labour_overflow") && codes.has("pickup_overflow") && codes.has("reimbursement_overflow"), `overflow codes were ${[...codes].join(",")}`);
 
+  const legacyServiceDenied = await db.transaction(async (tx) => {
+    try {
+      await tx.exec("set local role service_role");
+      await tx.exec(`select set_config('request.jwt.claim.sub', '', true)`);
+      await tx.exec(`select set_config('request.jwt.claim.role', 'service_role', true)`);
+      await tx.query(`select public.payroll_export_week('2026-12-07')`);
+      return false;
+    } catch (err) {
+      return String(err).toLowerCase().includes("not allowed");
+    }
+  });
+  assert(legacyServiceDenied, "the removed per-claim role setting still opened the payroll feed");
+
+  const authenticatedClaimsDenied = await db.transaction(async (tx) => {
+    try {
+      await tx.exec("set local role authenticated");
+      await tx.exec(`select set_config('request.jwt.claim.sub', '${TECH}', true)`);
+      await tx.exec(`select set_config('request.jwt.claims', '{"role":"authenticated","sub":"${TECH}"}', true)`);
+      await tx.query(`select public.payroll_export_week('2026-12-07')`);
+      return false;
+    } catch (err) {
+      return String(err).toLowerCase().includes("not allowed");
+    }
+  });
+  assert(authenticatedClaimsDenied, "an authenticated non-admin read the payroll feed from current JWT claims");
+
   const serviceFeed = await db.transaction(async (tx) => {
     await tx.exec("set local role service_role");
-    await tx.exec(`select set_config('request.jwt.claim.role', 'service_role', true)`);
+    await tx.exec(`select set_config('request.jwt.claim.sub', '', true)`);
+    await tx.exec(`select set_config('request.jwt.claims', '{"iss":"supabase","role":"service_role"}', true)`);
     const rows = await tx.query<{ feed: string }>(`select public.payroll_export_week('2026-12-07')::text as feed`);
     return JSON.parse(rows.rows[0].feed) as { week_start: string };
   });

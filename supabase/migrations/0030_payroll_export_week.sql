@@ -75,9 +75,11 @@ declare
   v_end date := p_week_start + 6;
   v_result jsonb;
 begin
+  -- PostgREST 12 and later stores the JWT in request.jwt.claims.
+  -- It does not set request.jwt.claim.role.
   if not (
     private.is_admin()
-    or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role'
+    or coalesce((nullif(current_setting('request.jwt.claims', true), '')::json ->> 'role'), '') = 'service_role'
   ) then
     raise exception 'Not allowed.';
   end if;
