@@ -354,6 +354,7 @@ export function PayrollPage() {
         </Button>
       </div>
       <Link to="/admin/payroll/rates" className="mb-4 inline-block font-semibold text-[var(--accent)]">Pay rates</Link>
+      <Link to="/admin/payroll/export" className="mb-4 ml-4 inline-block font-semibold text-[var(--accent)]">Receipt export</Link>
       <Field label="Date paid">
         <input className={inputClass} type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
       </Field>
@@ -365,7 +366,6 @@ export function PayrollPage() {
           const locked = run?.status === "submitted" || run?.status === "paid";
           const paid = run?.status === "paid";
           const paidIds = new Set((run?.payment_lines ?? []).map((line) => line.session_id));
-          let shiftTotal = 0;
           const period = buildPayPeriod({
             from: week.from,
             to: week.to,
@@ -388,6 +388,15 @@ export function PayrollPage() {
           });
           const payableReimbursements = sumMoney([period.reimbursementsTotal, -period.alreadyPaidTotal]);
           const hasOtherPay = period.trips.length > 0 || payableReimbursements > 0;
+          const shiftPay = sumMoney(personShifts.map((shift) => {
+            const paying = locked && paidIds.size > 0 ? paidIds.has(shift.id) : included(shift);
+            if (!paying) return null;
+            return amountForWorkedShift({
+              workerRates: ratesFor(personId),
+              minutes: durationMinutes(shift.start_at, shift.end_at),
+              day: shift.service_date,
+            });
+          }));
           return (
             <Card key={personId}>
               <p className="text-lg font-semibold">{person?.goes_by ?? "Person"}</p>
@@ -399,7 +408,6 @@ export function PayrollPage() {
                 const rate = hourlyRateForWorkedShift(workerRates, shift.service_date);
                 const amount = amountForWorkedShift({ workerRates, minutes, day: shift.service_date });
                 const paying = locked && paidIds.size > 0 ? paidIds.has(shift.id) : included(shift);
-                if (paying && amount != null) shiftTotal += amount;
                 const site = one(shift.sites);
                 const covered = isCoveredShift(claims.data ?? [], shift.site_id, shift.service_date, shift.person_id);
                 return (
@@ -425,7 +433,7 @@ export function PayrollPage() {
                   </div>
                 );
               })}
-              <p className="mt-2 font-semibold">Shifts {money(Math.round(shiftTotal * 100) / 100)}</p>
+              <p className="mt-2 font-semibold">Shifts {money(shiftPay)}</p>
               <h3 className="mt-4 font-semibold">Trips</h3>
               {period.trips.length === 0 ? <p className="text-sm text-stone-600">No trips</p> : null}
               {period.trips.map((trip) => (
@@ -469,7 +477,7 @@ export function PayrollPage() {
               ))}
               <p className="mt-2 font-semibold">Reimbursements {money(period.reimbursementsTotal)}</p>
               <p className="mt-3 text-lg font-semibold">
-                {paid ? "Paid" : "To pay"} {money(sumMoney([Math.round(shiftTotal * 100) / 100, period.tripsTotal, period.reimbursementsTotal]))}
+                {paid ? "Paid" : "To pay"} {money(sumMoney([shiftPay, period.tripsTotal, period.reimbursementsTotal]))}
               </p>
               {period.alreadyPaidTotal > 0 ? (
                 <p className="text-sm text-stone-600">

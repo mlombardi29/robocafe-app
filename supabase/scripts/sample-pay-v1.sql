@@ -3,7 +3,8 @@
 -- Every note starts with SAMPLE. No payment rows.
 --
 -- Run in the Supabase SQL editor after migration 0023, and after Peter and
--- Imran Aslam (imran7757@yahoo.com) exist. Imran is added in Admin → Add a person.
+-- Imran Aslam exist. Imran is added in Admin → Add a person. Do not put an
+-- address in this file.
 -- Fails if either person is missing. Does not touch live rows.
 --
 -- Visits are on PRACTICE Sinai and PRACTICE UofT so the site stamp keeps them
@@ -70,36 +71,24 @@ begin
 
   select count(*) into v_count
   from public.people
-  where lower(btrim(email)) = 'imran7757@yahoo.com';
+  where active
+    and (
+      lower(btrim(goes_by)) = 'imran'
+      or lower(full_name) like 'imran aslam%'
+    );
+  if v_count = 0 then
+    raise exception 'Sample pay seed: Imran Aslam was not found. Add him with Admin → Add a person, then run this script again.';
+  end if;
   if v_count > 1 then
-    raise exception 'Sample pay seed: more than one person has imran7757@yahoo.com. Refusing to guess.';
+    raise exception 'Sample pay seed: more than one Imran matched. Refusing to guess.';
   end if;
-  if v_count = 1 then
-    select id into v_imran
-    from public.people
-    where lower(btrim(email)) = 'imran7757@yahoo.com';
-  else
-    select count(*) into v_count
-    from public.people
-    where active
-      and (
-        lower(btrim(goes_by)) = 'imran'
-        or lower(full_name) like 'imran aslam%'
-      );
-    if v_count = 0 then
-      raise exception 'Sample pay seed: Imran Aslam (imran7757@yahoo.com) was not found. Add him with Admin → Add a person, then run this script again.';
-    end if;
-    if v_count > 1 then
-      raise exception 'Sample pay seed: more than one Imran matched. Refusing to guess.';
-    end if;
-    select id into v_imran
-    from public.people
-    where active
-      and (
-        lower(btrim(goes_by)) = 'imran'
-        or lower(full_name) like 'imran aslam%'
-      );
-  end if;
+  select id into v_imran
+  from public.people
+  where active
+    and (
+      lower(btrim(goes_by)) = 'imran'
+      or lower(full_name) like 'imran aslam%'
+    );
 
   select id into v_sinai from public.sites where short_name = 'PRACTICE Sinai' and is_sandbox;
   select id into v_uoft from public.sites where short_name = 'PRACTICE UofT' and is_sandbox;

@@ -5,6 +5,7 @@ import {
   hourlyRateForWorkedShift,
   isCoveredShift,
   lineAmount,
+  receiptHours,
   money,
   payPersonForShift,
   rateForDay,
@@ -67,10 +68,15 @@ describe("pay", () => {
     ).toBe(true);
   });
 
-  it("rounds a shift to the cent", () => {
+  it("prices a line from the two-decimal hours, then sums the lines", () => {
+    expect(receiptHours(40)).toBe(0.67);
+    expect(lineAmount(40, 28)).toBe(18.76);
+    expect(lineAmount(40, 27)).toBe(18.09);
     expect(lineAmount(21, 20)).toBe(7);
     expect(lineAmount(90, 22)).toBe(33);
-    expect(money(33)).toBe("$33.00");
+    expect(lineAmount(60, 1.005)).toBe(1.01);
+    expect(lineAmount(40, 28) + lineAmount(40, 28)).toBe(37.52);
+    expect(money(18.76)).toBe("$18.76");
   });
 
   it("puts the paid total in the PDF as text", () => {

@@ -105,14 +105,7 @@ Sign in as an admin → Admin → Add a person.
 - Tech or admin: pick the real sites they work.
 - Trainee: they only ever see PRACTICE sites. You can still tick Mount Sinai and UofT so those links are waiting if you later change them to a tech. Tell them the temporary PIN in person.
 
-Sunday training names from the signed-off list, when you are ready (do this in the app, not in git):
-
-| Name | Goes by | Email | Intended sites |
-|---|---|---|---|
-| Imran Aslam | Imran | imran7757@yahoo.com | UofT, Mount Sinai |
-| Viweahan Shanthasivam | Vin | viweahan@live.ca | UofT, Mount Sinai |
-
-Role: trainee. No schedule yet.
+Sunday training names, when you are ready, are added in the app (Admin → Add a person). Do not put addresses in this file. The two trainees discussed for UofT and Mount Sinai go in as trainees, with no schedule yet.
 
 ## 7. Reset a PIN or unlock
 

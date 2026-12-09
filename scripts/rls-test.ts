@@ -1643,6 +1643,278 @@ async function main() {
     "a live tech charged a practice kiosk",
   );
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0030_payroll_export_week.sql"), "utf8"));
+  const exportSql = readFileSync(resolve(root, "supabase/migrations", "0030_payroll_export_week.sql"), "utf8");
+  assert(!/E3|E8|B14|G26|G48|C50/.test(exportSql), "the payroll feed names a sheet cell");
+  assert(await errorIncludes(ADMIN, "select public.payroll_export_week('2026-12-08')", "Monday"), "a Tuesday was accepted");
+  assert(await errorIncludes(ADMIN, "select public.payroll_export_week('2026-11-30')", "7 Dec 2026"), "a week before 7 Dec 2026 was accepted");
+  assert(await errorIncludes(TECH, "select public.payroll_export_week('2026-12-07')", "Not allowed"), "a tech read the payroll feed");
+  const exportPriv = await db.query<{ anon_can: boolean }>(`
+    select has_function_privilege('anon', 'public.payroll_export_week(date)', 'execute') as anon_can
+  `);
+  assert(exportPriv.rows[0].anon_can !== true, "anon can execute the payroll feed");
+
+  await db.exec(`
+    update public.pay_rates set hourly_rate = 27
+    where person_id = '${TECH}' and effective_on = '2026-01-01' and is_sandbox = false;
+    update public.service_sessions set status = 'voided'
+    where person_id = '${TECH}' and service_date between '2026-12-07' and '2026-12-13' and status <> 'voided';
+    update public.trip_logs set voided = true
+    where person_id in ('${TECH}', '${OTHER}') and trip_on between '2026-12-07' and '2026-12-13' and voided = false;
+    update public.charges set voided = true
+    where person_id in ('${TECH}', '${OTHER}') and voided = false
+      and (created_at at time zone 'America/Toronto')::date between '2026-12-01' and '2026-12-20';
+    insert into public.service_sessions (id, site_id, person_id, service_date, status, start_at, end_at, is_sandbox) values
+      ('a1111111-1111-4111-8111-111111111111', '${sinai}', '${TECH}', '2026-12-07', 'completed', '2026-12-07 14:00:00+00', '2026-12-07 15:30:00+00', false),
+      ('a2222222-2222-4222-8222-222222222222', '${sinai}', '${TECH}', '2026-12-07', 'completed', '2026-12-07 18:00:00+00', '2026-12-07 18:30:00+00', false),
+      ('a3333333-3333-4333-8333-333333333333', '${uoft.rows[0].id}', '${TECH}', '2026-12-09', 'completed', '2026-12-09 15:00:00+00', '2026-12-09 16:45:00+00', false),
+      ('a5555555-5555-4555-8555-555555555555', '${sinai}', '${TECH}', '2026-12-06', 'completed', '2026-12-06 15:00:00+00', '2026-12-06 16:00:00+00', false);
+    insert into public.trip_logs (id, person_id, trip_on, kind, rate_amount, milk_cost, receipt_attested, receipt_received_at, is_sandbox, voided) values
+      ('b1111111-1111-4111-8111-111111111111', '${TECH}', '2026-12-08', 'milk_run', 10, 20.97, true, null, false, false),
+      ('b2222222-2222-4222-8222-222222222222', '${TECH}', '2026-12-10', 'warehouse_pickup', 12, null, false, null, false, false);
+    insert into public.trip_log_sites (trip_log_id, site_id)
+    values ('b1111111-1111-4111-8111-111111111111', '${sinai}');
+    insert into public.charges (id, person_id, amount, note, paid, voided, is_sandbox, trip_log_id, created_at) values
+      ('c1111111-1111-4111-8111-111111111111', '${TECH}', 20.97, 'Milk run', false, false, false, 'b1111111-1111-4111-8111-111111111111', '2026-12-12 18:00:00+00'),
+      ('c2222222-2222-4222-8222-222222222222', '${TECH}', 5.50, 'cleaning supplies', false, false, false, null, '2026-12-08 16:00:00+00');
+  `);
+
+  async function exportWeek(userId: string, week: string) {
+    const rows = await asUser<{ feed: string }>(userId, `select public.payroll_export_week('${week}')::text as feed`);
+    return JSON.parse(rows.rows[0].feed) as {
+      week_start: string;
+      week_end: string;
+      people: {
+        person_id: string;
+        full_name: string;
+        hourly_rate: number | null;
+        ok: boolean;
+        flags: string[];
+        blockers: { code: string; message: string }[];
+        lines: { section: string; item_label: string; service_date: string; qty_hours: number | null; amount: number | null; qty: number | null; line_number: number }[];
+        totals: { labour_hours: number; labour_pay: number | null; pickup_pay: number; reimbursements: number; grand_total: number | null };
+      }[];
+    };
+  }
+  const filed = await exportWeek(ADMIN, "2026-12-07");
+  assert(filed.week_start === "2026-12-07" && filed.week_end === "2026-12-13", "the week bounds were wrong");
+  const techPay = filed.people.find((person) => person.person_id === TECH);
+  assert(techPay, "the tech was missing from the feed");
+  if (!techPay) throw new Error("unreachable");
+  assert(techPay.ok === true, `the clean week was blocked: ${techPay.blockers.map((item) => item.message).join("; ")}`);
+  assert(techPay.flags.length === 0, `unexpected flags ${techPay.flags.join(",")}`);
+  assert(Number(techPay.hourly_rate) === 27, "the hourly rate was not 27");
+  const labour = techPay.lines.filter((line) => line.section === "labour");
+  assert(labour.length === 3, `expected 3 labour lines, got ${labour.length}`);
+  assert(labour.filter((line) => line.service_date === "2026-12-07" && line.item_label === "Mt.Sinai Servicing").length === 2, "same-day visits were merged");
+  assert(labour.some((line) => line.item_label === "U of T Servicing" && Number(line.qty_hours) === 1.75), "U of T hours were not 1.75");
+  assert(!techPay.lines.some((line) => line.service_date === "2026-12-06"), "the day before the week was included");
+  assert(Number(techPay.totals.labour_hours) === 3.75, `labour hours were ${techPay.totals.labour_hours}`);
+  assert(Number(techPay.totals.labour_pay) === 101.25, `labour pay was ${techPay.totals.labour_pay}`);
+  assert(Number(techPay.totals.pickup_pay) === 22, `pickup pay was ${techPay.totals.pickup_pay}`);
+  const supplies = techPay.lines.filter((line) => line.section === "reimbursement");
+  assert(supplies.every((line) => line.item_label === "Supplies"), "a reimbursement used the note as its label");
+  assert(supplies.some((line) => line.service_date === "2026-12-08" && Number(line.amount) === 20.97), "the milk cost was dropped or dated from the log time");
+  assert(Number(techPay.totals.reimbursements) === 26.47, `reimbursements were ${techPay.totals.reimbursements}`);
+  assert(Number(techPay.totals.grand_total) === 149.72, `grand total was ${techPay.totals.grand_total}`);
+
+  await db.exec(`
+    insert into public.service_sessions (id, site_id, person_id, service_date, status, start_at, end_at, is_sandbox) values
+      ('a7777777-7777-4777-8777-777777777777', '${sinai}', '${TECH}', '2026-12-10', 'completed', '2026-12-10 15:00:00+00', '2026-12-10 15:40:00+00', false),
+      ('a6666666-6666-4666-8666-666666666666', '${sinai}', '${TECH}', '2026-12-13', 'completed', '2026-12-14 04:00:00+00', '2026-12-14 06:00:00+00', false),
+      ('a8888888-8888-4888-8888-888888888888', '${sinai}', '${TECH}', '2026-12-14', 'completed', '2026-12-14 15:00:00+00', '2026-12-14 16:00:00+00', false);
+    insert into public.charges (id, person_id, amount, note, paid, voided, is_sandbox, created_at) values
+      ('c4444444-4444-4444-8444-444444444444', '${TECH}', 1.00, 'sunday night', false, false, false, '2026-12-14 04:59:00+00'),
+      ('c5555555-5555-4555-8555-555555555555', '${TECH}', 9.00, 'monday morning', false, false, false, '2026-12-14 05:30:00+00');
+  `);
+  const edged = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === TECH);
+  const edgeLabour = edged?.lines.filter((line) => line.section === "labour") ?? [];
+  assert(edgeLabour.some((line) => line.service_date === "2026-12-10" && Number(line.qty_hours) === 0.67), "40 minutes was not 0.67 hours");
+  assert(edgeLabour.some((line) => line.service_date === "2026-12-13" && Number(line.qty_hours) === 2), "a Sunday visit that ends after midnight was dropped");
+  assert(!edgeLabour.some((line) => line.service_date === "2026-12-14"), "Monday's visit was pulled into the previous week");
+  assert(Number(edged?.totals.labour_hours) === 6.42, `edge hours were ${edged?.totals.labour_hours}`);
+  assert(Number(edged?.totals.labour_pay) === 173.34, `edge pay was ${edged?.totals.labour_pay}; raw minutes would not match the pasted hours`);
+  const sundayCharge = edged?.lines.find((line) => line.section === "reimbursement" && Number(line.amount) === 1);
+  assert(sundayCharge?.service_date === "2026-12-13", "Sunday 23:59 Toronto was dated as Monday");
+  assert(!edged?.lines.some((line) => line.section === "reimbursement" && Number(line.amount) === 9), "Monday 00:30 Toronto was included");
+  await db.exec(`
+    delete from public.service_sessions where id in (
+      'a7777777-7777-4777-8777-777777777777',
+      'a6666666-6666-4666-8666-666666666666',
+      'a8888888-8888-4888-8888-888888888888'
+    );
+    update public.charges set voided = true where id in (
+      'c4444444-4444-4444-8444-444444444444',
+      'c5555555-5555-4555-8555-555555555555'
+    );
+  `);
+
+  await db.exec(`
+    insert into public.pay_rates (person_id, hourly_rate, effective_on, is_sandbox)
+    values ('${TECH}', 28, '2026-12-09', false);
+  `);
+  const mixed = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === TECH);
+  assert(mixed?.ok === false && mixed.flags.includes("mixed_rates") && mixed.hourly_rate == null && mixed.totals.labour_pay == null, "a mid-week rate change was filed as one rate");
+  await db.exec(`delete from public.pay_rates where person_id = '${TECH}' and effective_on = '2026-12-09'`);
+
+  await db.exec(`update public.trip_logs set rate_amount = 15 where id = 'b1111111-1111-4111-8111-111111111111'`);
+  const mismatched = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === TECH);
+  assert(mismatched?.ok === true && mismatched.flags.includes("trip_rate_mismatch") && Number(mismatched.totals.pickup_pay) === 22, "a stored trip rate changed the flat pickup pay");
+  await db.exec(`update public.trip_logs set rate_amount = 10 where id = 'b1111111-1111-4111-8111-111111111111'`);
+
+  await db.exec(`
+    insert into public.charges (id, person_id, amount, note, paid, voided, is_sandbox, created_at)
+    values ('c3333333-3333-4333-8333-333333333333', '${TECH}', 4.00, 'unpaired', false, false, false, '2026-12-11 18:00:00+00');
+  `);
+  const unpaired = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === TECH);
+  assert(unpaired?.ok === false && unpaired.blockers.some((item) => item.code === "unpaired_supplies") && unpaired.flags.includes("unpaired_milk_supplies"), "a Supplies line without a Milk Run that day was ready to file");
+  await db.exec(`update public.charges set voided = true where id = 'c3333333-3333-4333-8333-333333333333'`);
+  const pairedAgain = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === TECH);
+  assert(pairedAgain?.ok === true, "voiding the unpaired Supplies line left the week blocked");
+
+  await db.exec(`
+    update public.service_sessions set status = 'voided'
+    where person_id = '${TECH}' and status = 'open';
+    insert into public.service_sessions (id, site_id, person_id, service_date, status, is_sandbox)
+    values ('a4444444-4444-4444-8444-444444444444', '${uoft.rows[0].id}', '${TECH}', '2026-12-08', 'open', false);
+  `);
+  const opened = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === TECH);
+  assert(opened?.ok === false && opened.blockers.some((item) => item.code === "open_visit"), "an open visit did not block filing");
+  await db.exec(`delete from public.service_sessions where id = 'a4444444-4444-4444-8444-444444444444'`);
+
+  await db.exec(`
+    insert into public.pay_rates (person_id, hourly_rate, effective_on, is_sandbox)
+    values ('${OTHER}', 28, '2026-01-01', false)
+    on conflict (person_id, effective_on, is_sandbox) do update set hourly_rate = excluded.hourly_rate;
+    update public.service_sessions set status = 'voided'
+    where person_id = '${OTHER}' and service_date between '2026-12-07' and '2026-12-13' and status <> 'voided';
+    insert into public.service_sessions (site_id, person_id, service_date, status, start_at, end_at, is_sandbox)
+    select '${sinai}', '${OTHER}', '2026-12-07', 'completed',
+      timestamptz '2026-12-07 12:00:00+00' + g * interval '1 minute',
+      timestamptz '2026-12-07 13:00:00+00' + g * interval '1 minute',
+      false
+    from generate_series(0, 12) as g;
+    insert into public.trip_logs (person_id, trip_on, kind, rate_amount, milk_cost, receipt_attested, is_sandbox, voided)
+    select '${OTHER}'::uuid, (date '2026-12-07' + g), 'milk_run', 10::numeric, 4::numeric, true, false, false
+    from generate_series(0, 6) as g
+    union all
+    select '${OTHER}'::uuid, (date '2026-12-07' + g), 'warehouse_pickup', 12::numeric, null::numeric, false, false, false
+    from generate_series(0, 2) as g;
+    insert into public.trip_log_sites (trip_log_id, site_id)
+    select t.id, '${sinai}'
+    from public.trip_logs t
+    where t.person_id = '${OTHER}' and t.kind = 'milk_run' and t.voided = false
+      and t.trip_on between '2026-12-07' and '2026-12-13';
+    insert into public.charges (person_id, amount, note, paid, voided, is_sandbox, created_at)
+    select '${OTHER}'::uuid, 3::numeric, 'extra', false, false, false, timestamptz '2026-12-07 15:00:00+00' + g * interval '1 day'
+    from generate_series(0, 5) as g;
+  `);
+  const overflow = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === OTHER);
+  assert(overflow?.ok === false, "overflow was ready to file");
+  const codes = new Set((overflow?.blockers ?? []).map((item) => item.code));
+  assert(codes.has("labour_overflow") && codes.has("pickup_overflow") && codes.has("reimbursement_overflow"), `overflow codes were ${[...codes].join(",")}`);
+
+  const legacyServiceDenied = await db.transaction(async (tx) => {
+    try {
+      await tx.exec("set local role service_role");
+      await tx.exec(`select set_config('request.jwt.claim.sub', '', true)`);
+      await tx.exec(`select set_config('request.jwt.claim.role', 'service_role', true)`);
+      await tx.query(`select public.payroll_export_week('2026-12-07')`);
+      return false;
+    } catch (err) {
+      return String(err).toLowerCase().includes("not allowed");
+    }
+  });
+  assert(legacyServiceDenied, "the removed per-claim role setting still opened the payroll feed");
+
+  const authenticatedClaimsDenied = await db.transaction(async (tx) => {
+    try {
+      await tx.exec("set local role authenticated");
+      await tx.exec(`select set_config('request.jwt.claim.sub', '${TECH}', true)`);
+      await tx.exec(`select set_config('request.jwt.claims', '{"role":"authenticated","sub":"${TECH}"}', true)`);
+      await tx.query(`select public.payroll_export_week('2026-12-07')`);
+      return false;
+    } catch (err) {
+      return String(err).toLowerCase().includes("not allowed");
+    }
+  });
+  assert(authenticatedClaimsDenied, "an authenticated non-admin read the payroll feed from current JWT claims");
+
+  const serviceFeed = await db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    await tx.exec(`select set_config('request.jwt.claim.sub', '', true)`);
+    await tx.exec(`select set_config('request.jwt.claims', '{"iss":"supabase","role":"service_role"}', true)`);
+    const rows = await tx.query<{ feed: string }>(`select public.payroll_export_week('2026-12-07')::text as feed`);
+    return JSON.parse(rows.rows[0].feed) as { week_start: string };
+  });
+  assert(serviceFeed.week_start === "2026-12-07", "the service role could not read the feed");
+
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0031_pay_run_receipt_hours.sql"), "utf8"));
+  const payPerson = "55555555-5555-4555-8555-555555555555";
+  const otherRate = "66666666-6666-4666-8666-666666666666";
+  await db.exec(`
+    insert into public.people (id, auth_user_id, full_name, goes_by, role, active, mode) values
+      ('${payPerson}', '${payPerson}', 'Pay Check', 'Pay', 'tech', true, 'live'),
+      ('${otherRate}', '${otherRate}', 'Rate Check', 'Rate', 'tech', true, 'live');
+    insert into public.pay_rates (person_id, hourly_rate, effective_on, is_sandbox) values
+      ('${payPerson}', 28, '2026-01-01', false),
+      ('${otherRate}', 27.50, '2026-01-01', false);
+    insert into public.service_sessions (id, site_id, person_id, service_date, status, start_at, end_at, is_sandbox) values
+      ('d1111111-1111-4111-8111-111111111111', '${sinai}', '${payPerson}', '2026-12-08', 'completed', '2026-12-08 15:00:00+00', '2026-12-08 15:40:00+00', false),
+      ('d2222222-2222-4222-8222-222222222222', '${sinai}', '${payPerson}', '2026-12-09', 'completed', '2026-12-09 15:00:00+00', '2026-12-09 15:40:00+00', false),
+      ('d3333333-3333-4333-8333-333333333333', '${sinai}', '${otherRate}', '2026-12-08', 'completed', '2026-12-08 16:00:00+00', '2026-12-08 16:40:00+00', false),
+      ('d4444444-4444-4444-8444-444444444444', '${sinai}', '${otherRate}', '2026-12-09', 'completed', '2026-12-09 16:00:00+00', '2026-12-09 16:40:00+00', false);
+  `);
+  const oneLine = await asUser<{ amount: string; hours: string }>(
+    ADMIN,
+    `select (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'amount') as amount,
+    (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'hours') as hours`,
+  );
+  assert(Number(oneLine.rows[0].amount) === 18.76 && Number(oneLine.rows[0].hours) === 0.67, `40 minutes at $28 was ${oneLine.rows[0].amount} over ${oneLine.rows[0].hours} h`);
+  const twoLines = await asUser<{ amount: string; hours: string }>(
+    ADMIN,
+    `select (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'amount') as amount,
+    (public.save_pay_run(
+      '${payPerson}', '2026-12-07', '2026-12-13',
+      array['d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222']::uuid[],
+      '${crypto.randomUUID()}'
+    )->>'hours') as hours`,
+  );
+  assert(Number(twoLines.rows[0].amount) === 37.52 && Number(twoLines.rows[0].hours) === 1.34, `two 40-minute lines were ${twoLines.rows[0].amount} over ${twoLines.rows[0].hours} h`);
+  const feedPay = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === payPerson);
+  assert(Number(feedPay?.totals.labour_pay) === 37.52 && Number(feedPay?.totals.labour_hours) === 1.34, "the feed did not match the pay run");
+  await asUser(
+    ADMIN,
+    `select public.save_pay_run(
+      '${otherRate}', '2026-12-07', '2026-12-13',
+      array['d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444']::uuid[],
+      '${crypto.randomUUID()}'
+    )`,
+  );
+  const odd = await db.query<{ amount: string; hours: string; line_sum: string }>(`
+    select p.amount::text, p.hours::text, sum(l.amount)::text as line_sum
+    from public.payments p
+    join public.payment_lines l on l.payment_id = p.id
+    where p.person_id = '${otherRate}' and p.voided = false
+    group by p.amount, p.hours
+  `);
+  assert(Number(odd.rows[0].amount) === 36.86 && Number(odd.rows[0].line_sum) === 36.86 && Number(odd.rows[0].hours) === 1.34, `two lines at $27.50 were ${odd.rows[0].amount}, lines ${odd.rows[0].line_sum}`);
+  const feedOdd = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === otherRate);
+  assert(Number(feedOdd?.totals.labour_pay) === 36.86, "the feed did not sum the $27.50 lines");
+  assert(await errorIncludes(TECH, `select public.save_pay_run('${payPerson}', '2026-12-07', '2026-12-13', '{}'::uuid[], '${crypto.randomUUID()}')`, "Not allowed"), "a tech saved a pay run");
+
   console.log("RLS checks passed");
   await db.close();
 }
