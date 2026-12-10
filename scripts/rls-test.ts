@@ -1915,6 +1915,58 @@ async function main() {
   assert(Number(feedOdd?.totals.labour_pay) === 36.86, "the feed did not sum the $27.50 lines");
   assert(await errorIncludes(TECH, `select public.save_pay_run('${payPerson}', '2026-12-07', '2026-12-13', '{}'::uuid[], '${crypto.randomUUID()}')`, "Not allowed"), "a tech saved a pay run");
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0032_undo_pay_run.sql"), "utf8"));
+  const marked = await asUser<{ id: string }>(
+    ADMIN,
+    `select public.mark_pay_run(
+       (select id from public.payments where person_id = '${payPerson}' and voided = false),
+       'paid', '2026-12-14'::date
+     )->>'id' as id`,
+  );
+  const payId = marked.rows[0].id;
+  await db.exec(`
+    insert into public.charges (person_id, amount, note, paid, voided, is_sandbox, payment_id)
+    values ('${payPerson}', 4.50, 'undo check', true, false, false, '${payId}');
+  `);
+  assert(await errorIncludes(TECH, `select public.undo_pay_run('${payId}')`, "Not allowed"), "a tech undid a paid week");
+  await db.exec(`update public.people set mode = 'practice' where id = '${ADMIN}'`);
+  assert(await errorIncludes(ADMIN, `select public.undo_pay_run('${payId}')`, "practice"), "practice mode undid a live pay run");
+  await db.exec(`update public.people set mode = 'live' where id = '${ADMIN}'`);
+  const undone = await asUser<{ status: string; paid_on: string | null }>(
+    ADMIN,
+    `select payload->>'status' as status, payload->>'paid_on' as paid_on
+     from (select public.undo_pay_run('${payId}') as payload) s`,
+  );
+  assert(undone.rows[0].status === "draft" && undone.rows[0].paid_on == null, "undo did not return the week to unpaid");
+  const unlocked = await db.query<{ paid: boolean; payment_id: string | null }>(
+    `select paid, payment_id::text from public.charges where note = 'undo check'`,
+  );
+  assert(unlocked.rows[0].paid === false && unlocked.rows[0].payment_id == null, "undo left a reimbursement locked to the paid run");
+  const otherStill = await db.query<{ status: string }>(
+    `select status from public.payments where person_id = '${otherRate}' and voided = false`,
+  );
+  assert(otherStill.rows[0].status !== "paid", "the other tech was paid before the undo test");
+  await asUser(ADMIN, `select public.mark_pay_run((select id from public.payments where person_id = '${otherRate}' and voided = false), 'paid', '2026-12-14'::date)`);
+  const again = await asUser<{ status: string }>(
+    ADMIN,
+    `select (public.undo_pay_run('${payId}')->>'status') as status`,
+  );
+  assert(again.rows[0].status === "draft", "a second undo changed the week again");
+  const otherPaid = await db.query<{ status: string }>(
+    `select status from public.payments where person_id = '${otherRate}' and voided = false`,
+  );
+  assert(otherPaid.rows[0].status === "paid", "undoing one tech unmarked the other");
+  const remarked = await asUser<{ status: string; paid_on: string }>(
+    ADMIN,
+    `select payload->>'status' as status, payload->>'paid_on' as paid_on
+     from (
+       select public.mark_pay_run('${payId}', 'paid', '2026-12-15'::date) as payload
+     ) s`,
+  );
+  assert(remarked.rows[0].status === "paid" && remarked.rows[0].paid_on === "2026-12-15", "Mark paid did not work after undo");
+  const feedAfter = (await exportWeek(ADMIN, "2026-12-07")).people.find((person) => person.person_id === payPerson);
+  assert(feedAfter != null && !JSON.stringify(feedAfter).includes('"paid"'), "the payroll feed reported an undone week as paid");
+
   console.log("RLS checks passed");
   await db.close();
 }

@@ -11,6 +11,8 @@ import {
   payRunWrite,
   payStatusText,
   reviewWeeks,
+  undoPaidConfirm,
+  undoTargets,
   visitMinutes,
   weekAllowed,
   weekFinished,
@@ -329,5 +331,26 @@ describe("who gets marked paid", () => {
     expect(payFilterId("peter", ["imran", "peter"])).toBe("peter");
     expect(payFilterId("kajsa", ["imran", "peter"])).toBe("");
     expect(payFilterId("peter", [])).toBe("");
+  });
+
+  it("undoes only the paid runs in the current filter", () => {
+    const runs = [
+      { id: "pay-peter", personId: "peter", status: "paid", paidOn: "2026-12-14", periodStart: "2026-12-07" },
+      { id: "pay-imran", personId: "imran", status: "paid", paidOn: "2026-12-14", periodStart: "2026-12-07" },
+      { id: "pay-void", personId: "peter", status: "paid", paidOn: "2026-12-14", periodStart: "2026-12-07", voided: true },
+      { id: "draft", personId: "kajsa", status: "draft", paidOn: null, periodStart: "2026-12-07" },
+    ];
+    expect(undoTargets(["peter", "imran"], runs).map((row) => row.paymentId)).toEqual(["pay-imran", "pay-peter"]);
+    expect(undoTargets(["peter"], runs)).toEqual([{ personId: "peter", paymentId: "pay-peter" }]);
+    expect(undoTargets(["kajsa"], runs)).toEqual([]);
+    expect(undoPaidConfirm({ all: false, names: ["Peter"], weekStart: "2026-11-23", weekEnd: "2026-11-29" })).toBe(
+      "Undo paid for Peter, Nov 23–29? The lines go back to unpaid.",
+    );
+    expect(undoPaidConfirm({ all: true, names: ["Imran", "Peter"], weekStart: "2026-11-30", weekEnd: "2026-12-06" })).toBe(
+      "Undo paid for everyone, Nov 30–Dec 6? The lines go back to unpaid.",
+    );
+    expect(undoPaidConfirm({ all: true, names: ["Peter"], weekStart: "2026-12-07", weekEnd: "2026-12-13" })).toBe(
+      "Undo paid for Peter, Dec 7–13? The lines go back to unpaid.",
+    );
   });
 });

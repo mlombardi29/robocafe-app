@@ -235,14 +235,33 @@ function monthDay(iso: string): string {
   return `${MONTHS[month - 1]} ${day}`;
 }
 
+/** "Nov 23–29", or "Nov 30–Dec 6" when the week crosses a month. */
+export function weekSpanLabel(start: string, end: string): string {
+  const startMonth = start.split("-").map(Number)[1];
+  const endMonth = end.split("-").map(Number)[1];
+  const endDay = Number(end.split("-")[2]);
+  return startMonth === endMonth ? `${monthDay(start)}–${endDay}` : `${monthDay(start)}–${monthDay(end)}`;
+}
+
 /** Short enough to fit the week menu on a phone. */
 export function weekOptionLabel(week: WeekChoice, paidShort: string): string {
-  const startMonth = week.start.split("-").map(Number)[1];
-  const endMonth = week.end.split("-").map(Number)[1];
-  const endDay = Number(week.end.split("-")[2]);
-  const range = startMonth === endMonth ? `${monthDay(week.start)}–${endDay}` : `${monthDay(week.start)}–${monthDay(week.end)}`;
+  const range = weekSpanLabel(week.start, week.end);
   const tail = [week.sample ? "Practice" : "", paidShort].filter(Boolean).join(" · ");
   return tail ? `${range} · ${tail}` : range;
+}
+
+/** Paid runs in this filter. A duplicate paid row for the same person is included so none stay paid. */
+export function undoTargets(personIds: string[], runs: PayRunStatus[]): { personId: string; paymentId: string }[] {
+  return runs
+    .filter((run) => !run.voided && run.status === "paid" && personIds.includes(run.personId))
+    .map((run) => ({ personId: run.personId, paymentId: run.id }))
+    .sort((a, b) => a.personId.localeCompare(b.personId) || a.paymentId.localeCompare(b.paymentId));
+}
+
+/** Confirm before undo. One person is named. All with several paid people says everyone. */
+export function undoPaidConfirm(input: { all: boolean; names: string[]; weekStart: string; weekEnd: string }): string {
+  const who = !input.all || input.names.length === 1 ? input.names[0] ?? "everyone" : "everyone";
+  return `Undo paid for ${who}, ${weekSpanLabel(input.weekStart, input.weekEnd)}? The lines go back to unpaid.`;
 }
 
 /** People who have a visit, pickup, or supplies line in this week. */
