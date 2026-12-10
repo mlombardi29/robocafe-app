@@ -100,7 +100,7 @@ describe("week boundaries", () => {
       charges: [{ id: "c1", personId: "peter", amount: 4.5, voided: false, tripId: null, createdAt: "2026-12-14T04:59:00.000Z" }],
       trips: [{ id: "m1", personId: "peter", date: "2026-12-13", kind: "milk_run", voided: false, rateAmount: 10, milkCost: null }],
     });
-    expect(sunday.people[0]?.lines.map((line) => line.serviceDate)).toEqual(["2026-12-13", "2026-12-13"]);
+    expect(sunday.dayRows[0]).toMatchObject({ date: "2026-12-13", pickups: true, reimbursements: true });
     const monday = review({
       charges: [{ id: "c1", personId: "peter", amount: 4.5, voided: false, tripId: null, createdAt: "2026-12-14T05:30:00.000Z" }],
     });
@@ -125,8 +125,7 @@ describe("week boundaries", () => {
         visit({ id: "next", personId: "peter", serviceDate: "2026-12-14" }),
       ],
     });
-    expect(built.dayRows.map((row) => row.date)).toEqual(["2026-12-13"]);
-    expect(built.people[0]?.totals.labourHours).toBe(2.5);
+    expect(built.dayRows).toEqual([expect.objectContaining({ date: "2026-12-13", hours: 2.5 })]);
     expect(review({ weekStart: "2026-12-14", visits: [visit({ id: "overnight", personId: "peter", serviceDate: "2026-12-13" })] }).people).toEqual([]);
   });
 
@@ -142,7 +141,7 @@ describe("week boundaries", () => {
         endAt: "2026-03-08T07:30:00.000Z",
       })],
     });
-    expect(spring.people[0]?.lines[0]?.hours).toBe(1);
+    expect(spring.dayRows[0]?.hours).toBe(1);
     expect(visitMinutes("2026-11-01T05:30:00.000Z", "2026-11-01T06:30:00.000Z")).toBe(60);
   });
 
@@ -151,166 +150,70 @@ describe("week boundaries", () => {
     const built = review({
       visits: [visit({ id: "back", personId: "peter", serviceDate: "2026-12-07", startAt: "2026-12-07T21:00:00Z", endAt: "2026-12-07T20:00:00Z" })],
     });
-    expect(built.people[0]?.lines).toEqual([]);
+    expect(built.people[0]?.labourSessionIds).toEqual([]);
     expect(built.people[0]?.blockers.map((blocker) => blocker.code)).toEqual(["missing_end"]);
-    expect(built.people[0]?.ok).toBe(false);
   });
 });
 
-describe("receipt lines", () => {
-  it("keeps two visits at the same kiosk on the same day as two lines and one row", () => {
+describe("week table", () => {
+  it("keeps two visits at the same kiosk as one row and two pay sessions", () => {
     const built = review({
       visits: [
         visit({ id: "a", personId: "peter", serviceDate: "2026-12-07", startAt: "2026-12-07T15:00:00Z", endAt: "2026-12-07T15:40:00Z" }),
         visit({ id: "b", personId: "peter", serviceDate: "2026-12-07", startAt: "2026-12-07T18:00:00Z", endAt: "2026-12-07T18:40:00Z" }),
       ],
     });
-    const labour = built.people[0]?.lines.filter((line) => line.section === "labour") ?? [];
-    expect(labour).toHaveLength(2);
-    expect(labour.map((line) => line.hours)).toEqual([0.67, 0.67]);
-    expect(labour.map((line) => line.amount)).toEqual([18.76, 18.76]);
-    expect(built.people[0]?.totals).toMatchObject({ labourHours: 1.34, labourPay: 37.52, grandTotal: 37.52 });
+    expect(built.people[0]?.labourSessionIds).toEqual(["a", "b"]);
     expect(built.dayRows).toEqual([
       expect.objectContaining({ date: "2026-12-07", tech: "Peter", sites: ["Mt. Sinai"], hours: 1.34, pickups: false, reimbursements: false }),
     ]);
   });
 
-  it("prices each line, so two 40 minute visits at $27.50 are $36.86", () => {
-    const built = review({
-      rates: [{ personId: "peter", hourlyRate: 27.5, effectiveOn: "2026-01-01" }],
-      visits: [
-        visit({ id: "a", personId: "peter", serviceDate: "2026-12-07", startAt: "2026-12-07T15:00:00Z", endAt: "2026-12-07T15:40:00Z" }),
-        visit({ id: "b", personId: "peter", serviceDate: "2026-12-08", startAt: "2026-12-08T15:00:00Z", endAt: "2026-12-08T15:40:00Z" }),
-      ],
-    });
-    expect(built.people[0]?.lines.map((line) => line.amount)).toEqual([18.43, 18.43]);
-    expect(built.people[0]?.totals.labourPay).toBe(36.86);
-  });
-
-  it("uses the rate in effect that day and blocks a mid-week change", () => {
-    const built = review({
-      rates: [
-        { personId: "peter", hourlyRate: 27, effectiveOn: "2026-01-01" },
-        { personId: "peter", hourlyRate: 28, effectiveOn: "2026-12-09" },
-      ],
-      visits: [
-        visit({ id: "early", personId: "peter", serviceDate: "2026-12-08", startAt: "2026-12-08T15:00:00Z", endAt: "2026-12-08T16:00:00Z" }),
-        visit({ id: "later", personId: "peter", serviceDate: "2026-12-09", startAt: "2026-12-09T15:00:00Z", endAt: "2026-12-09T16:00:00Z" }),
-      ],
-    });
-    expect(built.people[0]?.lines.map((line) => line.rate)).toEqual([27, 28]);
-    expect(built.people[0]?.lines.map((line) => line.amount)).toEqual([27, 28]);
-    expect(built.people[0]?.hourlyRate).toBeNull();
-    expect(built.people[0]?.totals.labourPay).toBeNull();
-    expect(built.people[0]?.totals.grandTotal).toBeNull();
-    expect(built.people[0]?.ok).toBe(false);
-    expect(built.people[0]?.blockers.map((blocker) => blocker.code)).toEqual(["mixed_rates"]);
-  });
-
-  it("blocks a week of visits with no rate and still lists the hours", () => {
+  it("lists the hours when there is no rate, and blocks marking paid", () => {
     const built = review({
       rates: [],
       visits: [visit({ id: "a", personId: "peter", serviceDate: "2026-12-07", startAt: "2026-12-07T15:00:00Z", endAt: "2026-12-07T15:40:00Z" })],
     });
-    expect(built.people[0]?.lines[0]?.hours).toBe(0.67);
-    expect(built.people[0]?.lines[0]?.amount).toBeNull();
+    expect(built.dayRows[0]?.hours).toBe(0.67);
     expect(built.people[0]?.blockers.map((blocker) => blocker.code)).toEqual(["no_hourly_rate"]);
   });
 
-  it("reads a practice kiosk as the live receipt label", () => {
+  it("shows a practice kiosk by its live name", () => {
     const built = review({
       visits: [visit({ id: "a", personId: "peter", serviceDate: "2026-12-07", siteShort: "PRACTICE Sinai" })],
     });
-    expect(built.people[0]?.lines[0]?.itemLabel).toBe("Mt.Sinai Servicing");
     expect(built.dayRows[0]?.sites).toEqual(["Mt. Sinai"]);
-    expect(built.people[0]?.ok).toBe(true);
+    expect(built.people[0]?.labourSessionIds).toEqual(["a"]);
   });
 
-  it("pairs every supplies line with a milk run that day, including two supplies", () => {
-    const trips: ReviewTrip[] = [
-      { id: "milk", personId: "peter", date: "2026-12-08", kind: "milk_run", voided: false, rateAmount: 10, milkCost: 18.47 },
-    ];
-    const charges: ReviewCharge[] = [
-      { id: "milk-cost", personId: "peter", amount: 18.47, voided: false, tripId: "milk", createdAt: "2026-12-08T17:00:00Z" },
-      { id: "extra", personId: "peter", amount: 4, voided: false, tripId: null, createdAt: "2026-12-08T18:00:00Z" },
-    ];
-    const paired = review({ trips, charges });
-    expect(paired.people[0]?.ok).toBe(true);
-    expect(paired.people[0]?.lines.filter((line) => line.section === "reimbursement")).toHaveLength(2);
-    expect(paired.people[0]?.totals).toMatchObject({ pickupPay: 10, reimbursements: 22.47, grandTotal: 32.47 });
-
-    const loneSupplies = review({
-      charges: [{ id: "cups", personId: "peter", amount: 14.99, voided: false, tripId: null, createdAt: "2026-12-07T17:00:00Z" }],
-    });
-    expect(loneSupplies.people[0]?.ok).toBe(false);
-    expect(loneSupplies.people[0]?.blockers.map((blocker) => blocker.code)).toEqual(["unpaired_supplies"]);
-
-    const loneMilk = review({
-      trips: [{ id: "milk", personId: "peter", date: "2026-12-08", kind: "milk_run", voided: false, rateAmount: 10, milkCost: null }],
-    });
-    expect(loneMilk.people[0]?.blockers.map((blocker) => blocker.code)).toEqual(["unpaired_milk"]);
-  });
-
-  it("lets a warehouse pickup stand without supplies and uses the sheet amount", () => {
-    const built = review({
-      trips: [{ id: "wh", personId: "imran", date: "2026-12-09", kind: "warehouse_pickup", voided: false, rateAmount: 15, milkCost: null }],
-    });
-    expect(built.people[0]?.ok).toBe(true);
-    expect(built.people[0]?.lines[0]).toMatchObject({ itemLabel: "Warehouse Pick Up", amount: 12 });
-    expect(built.people[0]?.notes[0]).toMatch(/\$12/);
-    expect(built.dayRows[0]).toMatchObject({ tech: "Imran", hours: null, pickups: true, reimbursements: false });
-  });
-
-  it("uses the milk cost when no supplies charge was saved, and does not count it twice", () => {
+  it("marks pickup and supplies on the day, including milk cost with no separate charge", () => {
     const trip: ReviewTrip = { id: "milk", personId: "peter", date: "2026-12-08", kind: "milk_run", voided: false, rateAmount: 10, milkCost: 9.98 };
     const synthesized = review({ trips: [trip] });
-    expect(synthesized.people[0]?.lines.filter((line) => line.section === "reimbursement").map((line) => line.amount)).toEqual([9.98]);
+    expect(synthesized.dayRows[0]).toMatchObject({ pickups: true, reimbursements: true });
     const linked = review({
       trips: [trip],
       charges: [{ id: "c", personId: "peter", amount: 9.98, voided: false, tripId: "milk", createdAt: "2026-12-08T17:00:00Z" }],
     });
-    expect(linked.people[0]?.lines.filter((line) => line.section === "reimbursement")).toHaveLength(1);
+    expect(linked.dayRows[0]).toMatchObject({ pickups: true, reimbursements: true });
+    expect(linked.people[0]?.hasOtherPay).toBe(true);
+    const warehouse = review({
+      trips: [{ id: "wh", personId: "imran", date: "2026-12-09", kind: "warehouse_pickup", voided: false, rateAmount: 15, milkCost: null }],
+    });
+    expect(warehouse.dayRows[0]).toMatchObject({ tech: "Imran", hours: null, pickups: true, reimbursements: false });
   });
 
-  it("flags an open visit, a missing time, an unknown kiosk, and too many lines", () => {
-    const visits: ReviewVisit[] = [
-      visit({ id: "open", personId: "peter", serviceDate: "2026-12-07", status: "open", endAt: null }),
-      visit({ id: "blank", personId: "peter", serviceDate: "2026-12-08", startAt: null, endAt: null }),
-      visit({ id: "other", personId: "peter", serviceDate: "2026-12-09", siteShort: "Pop-up" }),
-    ];
-    for (let i = 0; i < 13; i += 1) {
-      visits.push(visit({ id: `extra-${i}`, personId: "peter", serviceDate: "2026-12-10", startAt: `2026-12-10T${String(i).padStart(2, "0")}:00:00Z`, endAt: `2026-12-10T${String(i).padStart(2, "0")}:30:00Z` }));
-    }
-    const built = review({ visits });
-    expect(built.people[0]?.ok).toBe(false);
-    expect(built.people[0]?.blockers.map((blocker) => blocker.code)).toEqual([
-      "open_visit",
-      "missing_end",
-      "unmapped_site",
-      "labour_overflow",
-    ]);
-    const pickups: ReviewTrip[] = Array.from({ length: 10 }, (_, index) => ({
-      id: `p-${index}`,
-      personId: "imran",
-      date: `2026-12-${String(7 + (index % 3)).padStart(2, "0")}`,
-      kind: "milk_run" as const,
-      voided: false,
-      rateAmount: 10,
-      milkCost: 1,
-    }));
-    const tooMany = review({ people: [imran], trips: pickups, rates: [] });
-    expect(tooMany.people[0]?.blockers.some((blocker) => blocker.code === "pickup_overflow")).toBe(true);
-    const supplies: ReviewCharge[] = Array.from({ length: 6 }, (_, index) => ({
-      id: `s-${index}`,
-      personId: "imran",
-      amount: 1,
-      voided: false,
-      tripId: pickups[index]?.id ?? null,
-      createdAt: null,
-    }));
-    const tooManySupplies = review({ people: [imran], trips: pickups.slice(0, 6), charges: supplies, rates: [] });
-    expect(tooManySupplies.people[0]?.blockers.some((blocker) => blocker.code === "reimbursement_overflow")).toBe(true);
+  it("flags an open visit and a missing time, and still shows an unknown kiosk", () => {
+    const built = review({
+      visits: [
+        visit({ id: "open", personId: "peter", serviceDate: "2026-12-07", status: "open", endAt: null }),
+        visit({ id: "blank", personId: "peter", serviceDate: "2026-12-08", startAt: null, endAt: null }),
+        visit({ id: "other", personId: "peter", serviceDate: "2026-12-09", siteShort: "Pop-up" }),
+      ],
+    });
+    expect(built.people[0]?.blockers.map((blocker) => blocker.code)).toEqual(["open_visit", "missing_end"]);
+    expect(built.people[0]?.labourSessionIds).toEqual([]);
     expect(built.dayRows.find((row) => row.date === "2026-12-07")?.hours).toBeNull();
+    expect(built.dayRows.find((row) => row.date === "2026-12-09")?.sites).toEqual(["Pop-up"]);
   });
 
   it("sorts days and then technicians, and still shows a pickup-only day", () => {

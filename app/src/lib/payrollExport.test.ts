@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultExportWeek, isMonday, lastFinishedMonday, readyLinesTsv } from "./payrollExport";
+import { defaultExportWeek, isMonday, lastFinishedMonday } from "./payrollExport";
 
 describe("payroll export week", () => {
   it("accepts only Mondays", () => {
@@ -20,18 +20,5 @@ describe("payroll export week", () => {
     expect(defaultExportWeek("2026-12-14")).toBe("2026-12-07");
     expect(defaultExportWeek("2026-12-15")).toBe("2026-12-07");
     expect(defaultExportWeek("2026-12-21")).toBe("2026-12-14");
-  });
-});
-
-describe("payroll export paste", () => {
-  it("puts hours, a count of 1, or an amount in the third column", () => {
-    const text = readyLinesTsv([
-      { section: "labour", item_label: "Mt.Sinai Servicing", service_date: "2026-12-07", qty_hours: 1.75, amount: null, qty: null },
-      { section: "pickup", item_label: "Milk Run", service_date: "2026-12-08", qty_hours: null, amount: null, qty: 1 },
-      { section: "reimbursement", item_label: "Supplies", service_date: "2026-12-08", qty_hours: null, amount: 20.97, qty: null },
-    ]);
-    expect(text).toBe(
-      ["Mt.Sinai Servicing\t2026-12-07\t1.75", "Milk Run\t2026-12-08\t1", "Supplies\t2026-12-08\t20.97"].join("\n"),
-    );
   });
 });

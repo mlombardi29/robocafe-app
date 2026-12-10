@@ -115,7 +115,6 @@ export default function PreviewApp() {
   if (screen === "admin-practice") return <AdminLook mode="practice" />;
   if (screen === "home-practice") return <HomePracticeLook />;
   if (screen === "payroll-practice") return <PayReviewPreview practice />;
-  if (screen === "payroll-practice-export") return <PayReviewPreview practice exportOpen />;
   if (screen === "switch") return <SwitchLook />;
   if (screen === "charges") return <ChargeLook />;
 
@@ -568,7 +567,7 @@ const previewPeople: ReviewPerson[] = [
   { id: "kajsa", goesBy: "Kajsa", fullName: "Kajsa Example", role: "admin", active: true },
 ];
 
-function PayReviewPreview({ practice, exportOpen = false }: { practice: boolean; exportOpen?: boolean }) {
+function PayReviewPreview({ practice }: { practice: boolean }) {
   const weekStart = practice ? "2026-11-23" : "2026-12-07";
   const [personId, setPersonId] = useState("");
   const site = practice ? "PRACTICE Sinai" : "Sinai";
@@ -641,7 +640,6 @@ function PayReviewPreview({ practice, exportOpen = false }: { practice: boolean;
         canMark={paid.kind !== "paid" && shown.people.length > 0}
         onMarkPaid={() => undefined}
         emptyLabel="Nothing to pay this week."
-        initialExport={exportOpen}
       />
     </PreviewChrome>
   );
