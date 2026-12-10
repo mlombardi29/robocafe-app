@@ -636,9 +636,11 @@ function PayReviewPreview({ practice }: { practice: boolean }) {
         finished
         loading={false}
         error=""
-        busy={false}
+        busy=""
         canMark={paid.kind !== "paid" && shown.people.length > 0}
         onMarkPaid={() => undefined}
+        canUndo={false}
+        onUndo={() => undefined}
         emptyLabel="Nothing to pay this week."
       />
     </PreviewChrome>

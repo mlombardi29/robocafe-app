@@ -12,6 +12,8 @@ import {
   payFilterOptions,
   payRunWrite,
   reviewWeeks,
+  undoPaidConfirm,
+  undoTargets,
   weekAllowed,
   weekFinished,
   payDateLabel,
@@ -44,8 +46,8 @@ export function PayrollPage() {
   const [weekStart, setWeekStart] = useState(() => defaultReviewWeek(today, practice));
   const [personId, setPersonId] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const marking = useRef(false);
+  const [busy, setBusy] = useState<"" | "mark" | "undo">("");
+  const writing = useRef(false);
 
   useEffect(() => {
     if (!weekAllowed(weekStart, practice)) setWeekStart(defaultReviewWeek(today, practice));
@@ -216,6 +218,8 @@ export function PayrollPage() {
     runs,
   });
   const canMark = finished && plan.some((row) => row.action === "pay");
+  const undoRows = undoTargets(shown.people.map((person) => person.personId), runs);
+  const canUndo = undoRows.length > 0;
   const held = plan.find((row) => row.action === "incomplete" || row.action === "no-rate");
   const heldPerson = shown.people.find((person) => person.personId === held?.personId);
   const heldMessage = held && heldPerson
@@ -227,11 +231,11 @@ export function PayrollPage() {
   const loading = [peopleQuery, visitsQuery, tripsQuery, chargesQuery, ratesQuery, paymentsQuery].some((query) => query.isLoading && query.data == null);
 
   async function markPaid() {
-    if (marking.current || !canMark) return;
+    if (writing.current || !canMark) return;
     const payable = plan.filter((row) => row.action === "pay");
     if (payable.length === 0) return;
-    marking.current = true;
-    setBusy(true);
+    writing.current = true;
+    setBusy("mark");
     setError("");
     const paidOn = torontoNow().today;
     let failed = "";
@@ -267,8 +271,43 @@ export function PayrollPage() {
         }
       }
     } finally {
-      marking.current = false;
-      setBusy(false);
+      writing.current = false;
+      setBusy("");
+    }
+    setError(failed);
+    await queryClient.invalidateQueries({ queryKey: ["pay-review-payments"] });
+  }
+
+  async function undoPaid() {
+    if (writing.current || !canUndo) return;
+    writing.current = true;
+    const names = [...new Set(undoRows.map((row) => shown.people.find((person) => person.personId === row.personId)?.goesBy ?? "Someone"))].sort();
+    const question = undoPaidConfirm({
+      all: filterId === "",
+      names,
+      weekStart: selected.weekStart,
+      weekEnd: selected.weekEnd,
+    });
+    if (!window.confirm(question)) {
+      writing.current = false;
+      return;
+    }
+    setBusy("undo");
+    setError("");
+    let failed = "";
+    try {
+      for (const row of undoRows) {
+        const { error: rpcError } = await supabase.rpc("undo_pay_run", { p_id: row.paymentId });
+        if (rpcError) {
+          failed = turnedOff(rpcError, "undo_pay_run")
+            ? "Undo isn't available until the database update is applied."
+            : rpcError.message;
+          break;
+        }
+      }
+    } finally {
+      writing.current = false;
+      setBusy("");
     }
     setError(failed);
     await queryClient.invalidateQueries({ queryKey: ["pay-review-payments"] });
@@ -308,6 +347,8 @@ export function PayrollPage() {
       busy={busy}
       canMark={canMark}
       onMarkPaid={() => void markPaid()}
+      canUndo={canUndo}
+      onUndo={() => void undoPaid()}
       emptyLabel={emptyLabel}
       notice={heldMessage}
     />
@@ -342,6 +383,8 @@ export function WeeklyPayView({
   busy,
   canMark,
   onMarkPaid,
+  canUndo,
+  onUndo,
   emptyLabel,
   notice = "",
 }: {
@@ -357,9 +400,11 @@ export function WeeklyPayView({
   finished: boolean;
   loading: boolean;
   error: string;
-  busy: boolean;
+  busy: "" | "mark" | "undo";
   canMark: boolean;
   onMarkPaid: () => void;
+  canUndo: boolean;
+  onUndo: () => void;
   emptyLabel: string;
   notice?: string;
 }) {
@@ -374,12 +419,19 @@ export function WeeklyPayView({
           ))}
         </select>
       </Field>
-      <p id="pay-week-status" className={`-mt-2 mb-4 text-center text-base font-semibold ${paid.kind === "paid" ? "text-green-800" : "text-stone-700"}`}>
-        {loading ? "Loading this week…" : payStatusText(statusLabel, finished, paid.kind)}
-      </p>
+      <div className="-mt-2 mb-4 flex flex-wrap items-center justify-center gap-3">
+        <p id="pay-week-status" className={`text-center text-base font-semibold ${paid.kind === "paid" ? "text-green-800" : "text-stone-700"}`}>
+          {loading ? "Loading this week…" : payStatusText(statusLabel, finished, paid.kind)}
+        </p>
+        {canUndo ? (
+          <Button tone="quiet" disabled={busy !== ""} onClick={onUndo}>
+            {busy === "undo" ? "Undoing…" : "Undo"}
+          </Button>
+        ) : null}
+      </div>
       {canMark ? (
-        <Button className="mb-4 w-full" disabled={busy} onClick={onMarkPaid}>
-          {busy ? "Saving…" : "Mark paid"}
+        <Button className="mb-4 w-full" disabled={busy !== ""} onClick={onMarkPaid}>
+          {busy === "mark" ? "Saving…" : "Mark paid"}
         </Button>
       ) : null}
       {notice ? <p className="mb-4 text-sm font-medium text-red-800">{notice}</p> : null}
