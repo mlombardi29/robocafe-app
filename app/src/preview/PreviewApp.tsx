@@ -10,11 +10,16 @@ import { correctionGlance } from "../lib/correctionGlance";
 import { CorrectionGlanceView } from "../screens/CorrectionGlance";
 import { TodayView } from "../screens/Home";
 import { PayPeriodDetailView } from "../screens/Payroll";
-import { SiteChecks } from "../screens/Charges";
-import { sitePickAll, type SitePick } from "../lib/charges";
-import { PAY_SITE_FILTER_NOTE, payLineVisible, type PayLineSites } from "../lib/paySiteView";
-import { money } from "../lib/pay";
-import { sumMoney } from "../lib/payPeriod";
+import { WeeklyPayView } from "../screens/WeeklyPay";
+import {
+  buildWeekReview,
+  filterReview,
+  payFilterOptions,
+  weekOptionLabel,
+  weekPaidState,
+  type ReviewPerson,
+  type ReviewVisit,
+} from "../lib/payReview";
 import { LowOutListView, ReorderBanner, StockGlanceView, WarehouseListView } from "../screens/stockViews";
 import { toWarehouseRow } from "../lib/stockGlance";
 import { PreviewTabs } from "../navIcons";
@@ -103,12 +108,13 @@ export default function PreviewApp() {
   if (screen === "stock") return <StockLook />;
   if (screen === "learn") return <LearnLook />;
   if (screen === "pay") return <PayLook />;
-  if (screen === "payroll") return <PayrollLook />;
+  if (screen === "payroll") return <PayReviewPreview practice={false} />;
   if (screen === "admin-live") return <AdminLook mode="live" />;
   if (screen === "admin-open") return <AdminLook mode="live" startOpen="People" />;
   if (screen === "admin-practice") return <AdminLook mode="practice" />;
   if (screen === "home-practice") return <HomePracticeLook />;
-  if (screen === "payroll-practice") return <PayrollPracticeLook />;
+  if (screen === "payroll-practice") return <PayReviewPreview practice />;
+  if (screen === "payroll-practice-export") return <PayReviewPreview practice exportOpen />;
   if (screen === "switch") return <SwitchLook />;
   if (screen === "charges") return <ChargeLook />;
 
@@ -420,65 +426,6 @@ function HomePracticeLook() {
   );
 }
 
-function PayrollPracticeLook() {
-  return (
-    <PreviewChrome mode="practice" tab="Pay" admin>
-      <Screen>
-        <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
-        <Title sub="Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own. A covered shift pays the person who worked it, at their own rate.">
-          Weekly pay review
-        </Title>
-        <div className="mb-4 flex items-center gap-2">
-          <Button tone="quiet" className="min-h-12 px-3" aria-label="Previous week">←</Button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="font-semibold">Mon Nov 23 – Sun Nov 29</p>
-            <input className={`${inputClass} mt-2`} type="date" readOnly value="2026-11-23" aria-label="Jump to a finished week" />
-          </div>
-          <Button tone="quiet" className="min-h-12 px-3" aria-label="Next week">→</Button>
-        </div>
-        <div className="grid gap-3">
-          <Card>
-            <p className="text-lg font-semibold">Peter <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-orange-900">Sample</span></p>
-            <h3 className="mt-3 font-semibold">Shifts</h3>
-            <p className="mt-3 font-medium">Mon Nov 23 · PRACTICE Sinai</p>
-            <p className="text-sm text-stone-600">60 min · $20.00/hr · $20.00 · Scheduled</p>
-            <p className="mt-3 font-medium">Mon Nov 23 · PRACTICE UofT</p>
-            <p className="text-sm text-stone-600">45 min · $20.00/hr · $15.00 · Scheduled</p>
-            <p className="mt-2 font-semibold">Shifts $140.00</p>
-            <h3 className="mt-4 font-semibold">Trips</h3>
-            <p className="mt-3 font-medium">Sat Nov 28 · Milk run · PRACTICE Sinai</p>
-            <p className="text-sm text-stone-600">$10.00 · SAMPLE milk run · Receipt not in yet</p>
-            <p className="mt-2 font-semibold">Trips $10.00</p>
-            <h3 className="mt-4 font-semibold">Reimbursements</h3>
-            <p className="mt-3 font-medium">SAMPLE milk run</p>
-            <p className="text-sm text-stone-600">Sat Nov 28 · $9.98 · Waiting for receipt</p>
-            <p className="mt-2 font-semibold">Reimbursements $0.00</p>
-            <p className="mt-3 text-lg font-semibold">To pay $150.00</p>
-          </Card>
-          <Card>
-            <p className="text-lg font-semibold">Imran <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-orange-900">Sample</span></p>
-            <h3 className="mt-3 font-semibold">Shifts</h3>
-            <p className="mt-2 font-semibold">Shifts $105.00</p>
-            <h3 className="mt-4 font-semibold">Trips</h3>
-            <p className="mt-3 font-medium">Wed Nov 25 · Warehouse pickup</p>
-            <p className="text-sm text-stone-600">$12.00 · SAMPLE warehouse pickup</p>
-            <p className="mt-3 font-medium">Thu Nov 26 · Milk run · PRACTICE Sinai, PRACTICE UofT</p>
-            <p className="text-sm text-stone-600">$10.00 · SAMPLE milk run · Receipt in</p>
-            <p className="mt-2 font-semibold">Trips $22.00</p>
-            <h3 className="mt-4 font-semibold">Reimbursements</h3>
-            <p className="mt-3 font-medium">SAMPLE milk run</p>
-            <p className="text-sm text-stone-600">Thu Nov 26 · $18.47</p>
-            <p className="mt-3 font-medium">SAMPLE reimbursement</p>
-            <p className="text-sm text-stone-600">Thu Nov 26 · $22.50 · All kiosks</p>
-            <p className="mt-2 font-semibold">Reimbursements $40.97</p>
-            <p className="mt-3 text-lg font-semibold">To pay $167.97</p>
-          </Card>
-        </div>
-      </Screen>
-    </PreviewChrome>
-  );
-}
-
 function SwitchLook() {
   return (
     <PreviewChrome mode="practice" tab="Today" admin>
@@ -608,77 +555,93 @@ function PayLook() {
   );
 }
 
-const previewPaySites = [
-  { id: "sinai", short_name: "Sinai" },
-  { id: "uoft", short_name: "UofT" },
-  { id: "rbc", short_name: "RBC" },
+function hourVisit(id: string, personId: string, serviceDate: string, siteShort: string, startHour: number, minutes: number): ReviewVisit {
+  const from = new Date(`${serviceDate}T${String(startHour).padStart(2, "0")}:00:00Z`);
+  const to = new Date(from.getTime() + minutes * 60 * 1000);
+  return { id, personId, serviceDate, siteShort, startAt: from.toISOString(), endAt: to.toISOString(), status: "completed" };
+}
+
+const previewPeople: ReviewPerson[] = [
+  { id: "peter", goesBy: "Peter", fullName: "Peter Example", role: "tech", active: true },
+  { id: "imran", goesBy: "Imran", fullName: "Imran Example", role: "tech", active: true },
+  { id: "kajsa", goesBy: "Kajsa", fullName: "Kajsa Example", role: "admin", active: true },
 ];
 
-const previewPayLines: {
-  key: string;
-  section: "Shifts" | "Trips" | "Reimbursements";
-  title: string;
-  detail: string;
-  amount: number;
-  sites: PayLineSites;
-}[] = [
-  { key: "uoft", section: "Shifts", title: "Mon Nov 9 · UofT", detail: "9:05 AM–10:10 AM · 65 min · $22.00/hr · $23.83 · Scheduled", amount: 23.83, sites: { siteIds: ["uoft"] } },
-  { key: "sinai", section: "Shifts", title: "Wed Nov 11 · Sinai", detail: "2:00 PM–3:20 PM · 80 min · $22.00/hr · $29.33 · Covered", amount: 29.33, sites: { siteIds: ["sinai"] } },
-  { key: "milk", section: "Trips", title: "Wed Nov 11 · Milk run · Sinai, UofT", detail: "$10.00 · Receipt not in yet", amount: 10, sites: { siteIds: ["sinai", "uoft"] } },
-  { key: "pickup", section: "Trips", title: "Thu Nov 12 · Warehouse pickup", detail: "$12.00", amount: 12, sites: { siteIds: [], unsited: true } },
-  { key: "milk-cost", section: "Reimbursements", title: "Milk run", detail: "Wed Nov 11 · Sinai, UofT · $6.40 · Waiting for receipt", amount: 0, sites: { siteIds: ["sinai", "uoft"] } },
-  { key: "cups", section: "Reimbursements", title: "Cups", detail: "Tue Nov 10 · All kiosks · $12.50 · Paid", amount: 12.5, sites: { siteIds: [], allSites: true } },
-];
-
-function PayrollLook() {
-  const [pick, setPick] = useState<SitePick>({ all: true, siteIds: previewPaySites.map((site) => site.id) });
-  const shown = previewPayLines.filter((line) => payLineVisible(line.sites, pick));
-  const sections = ["Shifts", "Trips", "Reimbursements"] as const;
-  const total = sumMoney(shown.map((line) => line.amount));
+function PayReviewPreview({ practice, exportOpen = false }: { practice: boolean; exportOpen?: boolean }) {
+  const weekStart = practice ? "2026-11-23" : "2026-12-07";
+  const [personId, setPersonId] = useState("");
+  const site = practice ? "PRACTICE Sinai" : "Sinai";
+  const other = practice ? "PRACTICE UofT" : "UofT";
+  const days = practice
+    ? [
+        ["peter", "2026-11-23"],
+        ["peter", "2026-11-24"],
+        ["imran", "2026-11-25"],
+        ["imran", "2026-11-26"],
+        ["imran", "2026-11-27"],
+        ["peter", "2026-11-28"],
+        ["peter", "2026-11-29"],
+      ]
+    : [
+        ["peter", "2026-12-07"],
+        ["imran", "2026-12-09"],
+      ];
+  const visits = days.flatMap(([personId, date]) => [
+    hourVisit(`${personId}-${date}-a`, personId, date, site, 15, 60),
+    hourVisit(`${personId}-${date}-b`, personId, date, other, 16, 45),
+  ]);
+  const built = buildWeekReview({
+    weekStart,
+    people: previewPeople,
+    visits,
+    trips: practice
+      ? [
+          { id: "wh", personId: "imran", date: "2026-11-25", kind: "warehouse_pickup", voided: false, rateAmount: 12, milkCost: null },
+          { id: "milk-i", personId: "imran", date: "2026-11-26", kind: "milk_run", voided: false, rateAmount: 10, milkCost: 18.47 },
+          { id: "milk-p", personId: "peter", date: "2026-11-28", kind: "milk_run", voided: false, rateAmount: 10, milkCost: 9.98 },
+        ]
+      : [],
+    charges: practice
+      ? [
+          { id: "c-i", personId: "imran", amount: 18.47, voided: false, tripId: "milk-i", createdAt: "2026-11-26T17:00:00Z" },
+          { id: "c-extra", personId: "imran", amount: 22.5, voided: false, tripId: null, createdAt: "2026-11-26T18:00:00Z" },
+          { id: "c-p", personId: "peter", amount: 9.98, voided: false, tripId: "milk-p", createdAt: "2026-11-28T17:00:00Z" },
+        ]
+      : [],
+    rates: [
+      { personId: "peter", hourlyRate: practice ? 20 : 28, effectiveOn: "2026-01-01" },
+      { personId: "imran", hourlyRate: practice ? 20 : 27, effectiveOn: "2026-01-01" },
+    ],
+  });
+  const shown = filterReview(built, personId);
+  const paid = weekPaidState(shown.people.map((person) => person.personId), []);
+  const options = payFilterOptions(previewPeople, built.people.map((person) => person.personId));
+  const label = weekOptionLabel(
+    { start: built.weekStart, end: built.weekEnd, sample: practice },
+    paid.short,
+  );
   return (
-    <Screen>
-      <p className="text-sm font-semibold text-[var(--accent)]">Admin</p>
-      <Title sub="Nov 9 to Nov 15. Shifts stay hourly. Trips are a flat rate. Reimbursements are listed on their own.">Weekly pay review</Title>
-      <p className="mb-4 font-semibold text-[var(--accent)]">Pay rates</p>
-      <SiteChecks
-        legend="Show pay for"
-        sites={previewPaySites}
-        pick={pick.all ? sitePickAll(previewPaySites.map((site) => site.id)) : pick}
-        onChange={setPick}
+    <PreviewChrome mode={practice ? "practice" : "live"} tab="Pay" admin>
+      <WeeklyPayView
+        weeks={[{ start: weekStart, label }]}
+        weekStart={weekStart}
+        onWeek={() => undefined}
+        options={options}
+        personId={personId}
+        onPerson={setPersonId}
+        review={shown}
+        paid={paid}
+        statusLabel={paid.label}
+        finished
+        loading={false}
+        error=""
+        busy={false}
+        canMark={paid.kind !== "paid" && shown.people.length > 0}
+        onMarkPaid={() => undefined}
+        emptyLabel="Nothing to pay this week."
+        initialExport={exportOpen}
       />
-      {pick.all ? null : <p className="mb-4 text-sm text-stone-600">{PAY_SITE_FILTER_NOTE}</p>}
-      <Card>
-        <p className="text-lg font-semibold">Kajsa</p>
-        {sections.map((section) => {
-          const rows = shown.filter((line) => line.section === section);
-          const sectionTotal = sumMoney(rows.map((line) => line.amount));
-          return (
-            <div key={section}>
-              <h3 className={`font-semibold ${section === "Shifts" ? "mt-3" : "mt-4"}`}>{section}</h3>
-              {rows.length === 0 ? <p className="mt-2 text-sm text-stone-600">No {section.toLowerCase()}</p> : null}
-              {rows.map((line) => (
-                <div key={line.key}>
-                  <p className="mt-3 font-medium">{line.title}</p>
-                  <p className="text-sm text-stone-600">{line.detail}</p>
-                  {section === "Shifts" ? (
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <Button disabled={!pick.all}>Pay</Button>
-                      <Button tone="quiet" disabled={!pick.all}>Not yet paid</Button>
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-              <p className="mt-2 font-semibold">{section} {money(sectionTotal)}</p>
-            </div>
-          );
-        })}
-        <p className="mt-3 text-lg font-semibold">To pay {money(total)}</p>
-        {pick.all ? <p className="text-sm text-stone-600">Includes $12.50 already paid on Charges. Marking this week paid will not pay that again.</p> : null}
-        <Button className="mt-3 w-full" disabled={!pick.all}>Mark paid</Button>
-        {pick.all ? null : <p className="mt-2 text-sm text-stone-600">Check All to mark this week paid.</p>}
-      </Card>
-      <PreviewTabs active="Pay" admin />
-    </Screen>
+    </PreviewChrome>
   );
 }
 
