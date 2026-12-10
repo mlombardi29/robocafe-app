@@ -14,6 +14,7 @@ import { WeeklyPayView } from "../screens/WeeklyPay";
 import {
   buildWeekReview,
   filterReview,
+  payFilterId,
   payFilterOptions,
   weekOptionLabel,
   weekPaidState,
@@ -613,9 +614,10 @@ function PayReviewPreview({ practice, exportOpen = false }: { practice: boolean;
       { personId: "imran", hourlyRate: practice ? 20 : 27, effectiveOn: "2026-01-01" },
     ],
   });
-  const shown = filterReview(built, personId);
-  const paid = weekPaidState(shown.people.map((person) => person.personId), []);
   const options = payFilterOptions(previewPeople, built.people.map((person) => person.personId));
+  const filterId = payFilterId(personId, options.map((option) => option.id));
+  const shown = filterReview(built, filterId);
+  const paid = weekPaidState(shown.people.map((person) => person.personId), []);
   const label = weekOptionLabel(
     { start: built.weekStart, end: built.weekEnd, sample: practice },
     paid.short,
@@ -627,7 +629,7 @@ function PayReviewPreview({ practice, exportOpen = false }: { practice: boolean;
         weekStart={weekStart}
         onWeek={() => undefined}
         options={options}
-        personId={personId}
+        personId={filterId}
         onPerson={setPersonId}
         review={shown}
         paid={paid}

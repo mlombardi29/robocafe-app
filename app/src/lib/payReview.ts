@@ -282,20 +282,20 @@ export function weekOptionLabel(week: WeekChoice, paidShort: string): string {
   return tail ? `${range} · ${tail}` : range;
 }
 
-/** Active technicians and managers, plus anyone who has work in the week being viewed. */
+/** People who have a visit, pickup, or supplies line in this week. */
 export function payFilterOptions(people: ReviewPerson[], weekPersonIds: string[]): { id: string; name: string }[] {
   const byId = new Map(people.map((person) => [person.id, person]));
-  const ids = new Set<string>();
-  for (const person of people) {
-    if (person.active && (person.role === "tech" || person.role === "admin")) ids.add(person.id);
-  }
-  for (const id of weekPersonIds) ids.add(id);
-  return [...ids]
+  return [...new Set(weekPersonIds)]
     .map((id) => {
       const person = byId.get(id);
       return { id, name: person?.goesBy || person?.fullName || "Person" };
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+/** Keep the selected person when they have lines this week. Otherwise All. */
+export function payFilterId(selectedId: string, optionIds: string[]): string {
+  return selectedId && optionIds.includes(selectedId) ? selectedId : "";
 }
 
 export function filterReview(review: WeekReview, personId: string): WeekReview {

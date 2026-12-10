@@ -9,6 +9,7 @@ import {
   defaultReviewWeek,
   filterReview,
   markPaidPlan,
+  payFilterId,
   payFilterOptions,
   payRunWrite,
   readyLinesForCopy,
@@ -205,7 +206,11 @@ export function PayrollPage() {
 
   const selected = reviews.get(weekStart) ?? buildWeekReview({ weekStart, people, visits, trips, charges, rates });
   const options = payFilterOptions(people, selected.people.map((person) => person.personId));
-  const shown = filterReview(selected, options.some((option) => option.id === personId) ? personId : "");
+  const filterId = payFilterId(personId, options.map((option) => option.id));
+  useEffect(() => {
+    if (filterId !== personId) setPersonId("");
+  }, [filterId, personId]);
+  const shown = filterReview(selected, filterId);
   const runs = payments.filter((run) => run.periodStart === weekStart);
   const paid = weekPaidState(shown.people.map((person) => person.personId), runs);
   const finished = weekFinished(selected.weekEnd, today);
@@ -281,7 +286,7 @@ export function PayrollPage() {
     );
     return { start: week.start, label: weekOptionLabel(week, state.short) };
   });
-  const selectedName = options.find((option) => option.id === personId)?.name;
+  const selectedName = options.find((option) => option.id === filterId)?.name;
   const emptyLabel = selectedName ? `Nothing for ${selectedName} this week.` : "Nothing to pay this week.";
 
   return (
@@ -293,7 +298,7 @@ export function PayrollPage() {
         setError("");
       }}
       options={options}
-      personId={options.some((option) => option.id === personId) ? personId : ""}
+      personId={filterId}
       onPerson={(id) => {
         setPersonId(id);
         setError("");

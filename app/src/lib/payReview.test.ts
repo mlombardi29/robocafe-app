@@ -6,6 +6,7 @@ import {
   filterReview,
   markPaidPlan,
   payDateLabel,
+  payFilterId,
   payFilterOptions,
   payRunWrite,
   payStatusText,
@@ -408,11 +409,22 @@ describe("who gets marked paid", () => {
     expect(filterReview(built, "peter").dayRows).toEqual([]);
   });
 
-  it("lists technicians from the people table, not a hard-coded set", () => {
+  it("lists only people who have pay lines in the selected week", () => {
+    const built = review({
+      people: [kajsa, peter, imran],
+      visits: [visit({ id: "p", personId: "peter", serviceDate: "2026-12-07" })],
+      trips: [{ id: "wh", personId: "imran", date: "2026-12-09", kind: "warehouse_pickup", voided: false, rateAmount: 12, milkCost: null }],
+    });
     const options = payFilterOptions(
-      [kajsa, { ...peter, active: false }, { id: "trainee", goesBy: "Sam", fullName: "Sam", role: "trainee", active: true }],
-      ["peter"],
+      [kajsa, peter, { ...imran, active: false }, { id: "trainee", goesBy: "Sam", fullName: "Sam", role: "trainee", active: true }],
+      built.people.map((person) => person.personId),
     );
-    expect(options.map((option) => option.name)).toEqual(["Kajsa", "Peter"]);
+    expect(options.map((option) => option.name)).toEqual(["Imran", "Peter"]);
+  });
+
+  it("resets to All when the selected person has no lines in the new week", () => {
+    expect(payFilterId("peter", ["imran", "peter"])).toBe("peter");
+    expect(payFilterId("kajsa", ["imran", "peter"])).toBe("");
+    expect(payFilterId("peter", [])).toBe("");
   });
 });
