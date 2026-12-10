@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { inPractice } from "../lib/access";
 import { torontoNow } from "../lib/dates";
-import { money } from "../lib/pay";
 import {
   buildWeekReview,
   defaultReviewWeek,
@@ -12,7 +11,6 @@ import {
   payFilterId,
   payFilterOptions,
   payRunWrite,
-  readyLinesForCopy,
   reviewWeeks,
   weekAllowed,
   weekFinished,
@@ -21,7 +19,6 @@ import {
   weekOptionLabel,
   weekPaidState,
   type PayRunStatus,
-  type PersonReview,
   type ReviewCharge,
   type ReviewPerson,
   type ReviewRate,
@@ -30,10 +27,9 @@ import {
   type WeekPaidState,
   type WeekReview,
 } from "../lib/payReview";
-import { readyLinesTsv } from "../lib/payrollExport";
 import { NOT_TURNED_ON, turnedOff } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
-import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { BackLink, Button, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 
 type WeekOption = { start: string; label: string };
 
@@ -348,7 +344,6 @@ export function WeeklyPayView({
   onMarkPaid,
   emptyLabel,
   notice = "",
-  initialExport = false,
 }: {
   weeks: WeekOption[];
   weekStart: string;
@@ -367,21 +362,7 @@ export function WeeklyPayView({
   onMarkPaid: () => void;
   emptyLabel: string;
   notice?: string;
-  initialExport?: boolean;
 }) {
-  const [exportOpen, setExportOpen] = useState(initialExport);
-  const [copied, setCopied] = useState("");
-
-  async function copyLines(key: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      window.setTimeout(() => setCopied((current) => (current === key ? "" : current)), 2000);
-    } catch {
-      setCopied("");
-    }
-  }
-
   return (
     <Screen>
       <BackLink to="/admin">Admin</BackLink>
@@ -396,21 +377,11 @@ export function WeeklyPayView({
       <p id="pay-week-status" className={`-mt-2 mb-4 text-center text-base font-semibold ${paid.kind === "paid" ? "text-green-800" : "text-stone-700"}`}>
         {loading ? "Loading this week…" : payStatusText(statusLabel, finished, paid.kind)}
       </p>
-      <div className={`mb-4 grid gap-2 ${canMark ? "grid-cols-2" : "grid-cols-1"}`}>
-        <Button
-          tone="quiet"
-          aria-expanded={exportOpen}
-          aria-controls="pay-export"
-          onClick={() => setExportOpen((open) => !open)}
-        >
-          {exportOpen ? "Hide export" : "Export"}
+      {canMark ? (
+        <Button className="mb-4 w-full" disabled={busy} onClick={onMarkPaid}>
+          {busy ? "Saving…" : "Mark paid"}
         </Button>
-        {canMark ? (
-          <Button disabled={busy} onClick={onMarkPaid}>
-            {busy ? "Saving…" : "Mark paid"}
-          </Button>
-        ) : null}
-      </div>
+      ) : null}
       {notice ? <p className="mb-4 text-sm font-medium text-red-800">{notice}</p> : null}
       <Field label="Show pay for">
         <select className={inputClass} value={personId} onChange={(event) => onPerson(event.target.value)}>
@@ -453,14 +424,6 @@ export function WeeklyPayView({
           </table>
         </div>
       )}
-      {exportOpen ? (
-        <div id="pay-export" className="mt-5 grid gap-3">
-          {review.people.length === 0 ? <p className="text-stone-600">{emptyLabel}</p> : null}
-          {review.people.map((person) => (
-            <ReceiptCard key={person.personId} person={person} copied={copied} onCopy={(key, text) => void copyLines(key, text)} />
-          ))}
-        </div>
-      ) : null}
       <ErrorText>{error}</ErrorText>
     </Screen>
   );
@@ -477,121 +440,5 @@ function YesNo({ yes }: { yes: boolean }) {
         )}
       </svg>
     </span>
-  );
-}
-
-function ReceiptCard({
-  person,
-  copied,
-  onCopy,
-}: {
-  person: PersonReview;
-  copied: string;
-  onCopy: (key: string, text: string) => void;
-}) {
-  const labour = person.lines.filter((line) => line.section === "labour");
-  const pickups = person.lines.filter((line) => line.section === "pickup");
-  const supplies = person.lines.filter((line) => line.section === "reimbursement");
-  return (
-    <Card>
-      <h2 className="text-lg font-semibold">{person.fullName}</h2>
-      {person.blockers.length > 0 ? (
-        <ul className="mt-2 grid gap-1 text-sm font-medium text-red-800">
-          {person.blockers.map((blocker) => (
-            <li key={`${blocker.code}-${blocker.sourceId ?? ""}-${blocker.serviceDate ?? ""}`}>{blocker.message}</li>
-          ))}
-        </ul>
-      ) : null}
-      {person.notes.map((note) => (
-        <p key={note} className="mt-2 text-sm text-stone-600">{note}</p>
-      ))}
-      <ReceiptSection
-        title="Labour"
-        copyKey={`${person.personId}-labour`}
-        copied={copied}
-        text={readyLinesTsv(readyLinesForCopy(labour, "labour"))}
-        onCopy={onCopy}
-        empty={labour.length === 0}
-      >
-        {labour.map((line) => (
-          <li key={line.sourceId}>
-            <p className="font-medium">{payDateLabel(line.serviceDate)} · {line.itemLabel}</p>
-            <p className="text-sm text-stone-600">
-              {line.hours == null ? "—" : `${line.hours.toFixed(2)} h`}
-              {line.rate == null ? "" : ` · ${money(line.rate)}/hr`}
-              {line.amount == null ? "" : ` · ${money(line.amount)}`}
-            </p>
-          </li>
-        ))}
-      </ReceiptSection>
-      <p className="mt-2 font-semibold">
-        Labour {person.totals.labourHours.toFixed(2)} h · {person.totals.labourPay == null ? "—" : money(person.totals.labourPay)}
-      </p>
-      <ReceiptSection
-        title="Pick up"
-        copyKey={`${person.personId}-pickup`}
-        copied={copied}
-        text={readyLinesTsv(readyLinesForCopy(pickups, "pickup"))}
-        onCopy={onCopy}
-        empty={pickups.length === 0}
-      >
-        {pickups.map((line) => (
-          <li key={line.sourceId}>
-            <p className="font-medium">{payDateLabel(line.serviceDate)} · {line.itemLabel}</p>
-            <p className="text-sm text-stone-600">{line.amount == null ? "" : money(line.amount)}</p>
-          </li>
-        ))}
-      </ReceiptSection>
-      <p className="mt-2 font-semibold">Pick up {money(person.totals.pickupPay)}</p>
-      <ReceiptSection
-        title="Supplies"
-        copyKey={`${person.personId}-supplies`}
-        copied={copied}
-        text={readyLinesTsv(readyLinesForCopy(supplies, "reimbursement"))}
-        onCopy={onCopy}
-        empty={supplies.length === 0}
-      >
-        {supplies.map((line) => (
-          <li key={`${line.sourceId}-${line.amount}`}>
-            <p className="font-medium">{payDateLabel(line.serviceDate)} · Supplies</p>
-            <p className="text-sm text-stone-600">{line.amount == null ? "" : money(line.amount)}</p>
-          </li>
-        ))}
-      </ReceiptSection>
-      <p className="mt-2 font-semibold">Reimbursements {money(person.totals.reimbursements)}</p>
-      <p className="mt-3 text-lg font-semibold">Total {person.totals.grandTotal == null ? "—" : money(person.totals.grandTotal)}</p>
-    </Card>
-  );
-}
-
-function ReceiptSection({
-  title,
-  copyKey,
-  copied,
-  text,
-  onCopy,
-  empty,
-  children,
-}: {
-  title: string;
-  copyKey: string;
-  copied: string;
-  text: string;
-  onCopy: (key: string, text: string) => void;
-  empty: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{title}</h3>
-        {empty ? null : (
-          <button type="button" className="min-h-12 rounded-xl px-2 text-sm font-semibold text-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]" onClick={() => onCopy(copyKey, text)}>
-            {copied === copyKey ? "Copied" : "Copy"}
-          </button>
-        )}
-      </div>
-      {empty ? <p className="mt-1 text-sm text-stone-600">None</p> : <ul className="mt-2 grid gap-2">{children}</ul>}
-    </section>
   );
 }

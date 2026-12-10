@@ -38,31 +38,3 @@ export function defaultExportWeek(today: string): string {
   const finished = lastFinishedMonday(today);
   return finished >= FIRST_PAYROLL_WEEK ? finished : FIRST_PAYROLL_WEEK;
 }
-
-export type ExportLine = {
-  section: "labour" | "pickup" | "reimbursement";
-  item_label: string;
-  service_date: string;
-  qty_hours: number | null;
-  amount: number | null;
-  qty: number | null;
-};
-
-/** Tab-separated item, date, and the value that belongs in column D. Ready lines only. */
-export function readyLinesTsv(lines: ExportLine[]): string {
-  return lines
-    .map((line) => {
-      const value =
-        line.section === "labour"
-          ? line.qty_hours == null
-            ? ""
-            : line.qty_hours.toFixed(2)
-          : line.section === "pickup"
-            ? "1"
-            : line.amount == null
-              ? ""
-              : line.amount.toFixed(2);
-      return [line.item_label, line.service_date, value].join("\t");
-    })
-    .join("\n");
-}
