@@ -39,9 +39,7 @@ const HistoryPage = lazyPage(() => import("./screens/History").then((m) => ({ de
 const HistoryVisitPage = lazyPage(() => import("./screens/History").then((m) => ({ default: m.HistoryVisitPage })));
 const TimePage = lazyPage(() => import("./screens/Time").then((m) => ({ default: m.TimePage })));
 const PayHome = lazyPage(() => import("./screens/Payroll").then((m) => ({ default: m.PayHome })));
-const PayRatesPage = lazyPage(() => import("./screens/Payroll").then((m) => ({ default: m.PayRatesPage })));
-const PayrollPage = lazyPage(() => import("./screens/Payroll").then((m) => ({ default: m.PayrollPage })));
-const PayrollExportPage = lazyPage(() => import("./screens/PayrollExport").then((m) => ({ default: m.PayrollExportPage })));
+const PayrollPage = lazyPage(() => import("./screens/WeeklyPay").then((m) => ({ default: m.PayrollPage })));
 const StockHomePage = lazyPage(() => import("./screens/StockPages").then((m) => ({ default: m.StockHomePage })));
 const WarehousePage = lazyPage(() => import("./screens/StockPages").then((m) => ({ default: m.WarehousePage })));
 const LowOutPage = lazyPage(() => import("./screens/StockPages").then((m) => ({ default: m.LowOutPage })));
@@ -127,8 +125,6 @@ export function App() {
                 <Route path="/admin/charges" element={<AdminOnly><ChargesPage /></AdminOnly>} />
                 <Route path="/admin/checklist" element={<AdminOnly><ChecklistPage /></AdminOnly>} />
                 <Route path="/admin/payroll" element={<AdminOnly><PayrollPage /></AdminOnly>} />
-                <Route path="/admin/payroll/rates" element={<AdminOnly><PayRatesPage /></AdminOnly>} />
-                <Route path="/admin/payroll/export" element={<AdminOnly><PayrollExportPage /></AdminOnly>} />
                 <Route path="/admin/practice" element={<AdminOnly><PracticeResetPage /></AdminOnly>} />
                 <Route path="/admin/offboarding" element={<AdminOnly><OffboardingPage /></AdminOnly>} />
                 <Route path="/admin/access" element={<AdminOnly><AccessPage /></AdminOnly>} />

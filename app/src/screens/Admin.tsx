@@ -60,7 +60,6 @@ const sections: { title: string; tint: string; ink: string; mark: string; links:
     mark: "#047857",
     links: [
       ["/admin/payroll", "Weekly pay review"],
-      ["/admin/payroll/export", "Receipt export"],
       ["/admin/charges", "Labour & reimbursements"],
     ],
   },
