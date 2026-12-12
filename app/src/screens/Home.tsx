@@ -1,19 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
-import { loadRecentSessions, loadShowDays, loadSites, type LocalVisit } from "../data";
+import { loadRecentSessions, loadShowDays, loadSiteClosures, loadSites, toClosureSpans, type LocalVisit } from "../data";
 import { recallVisit } from "../lib/sync";
 import { formatTorontoTime, torontoNow } from "../lib/dates";
-import { addDays, parseClock, previousMwf, visitStatus } from "../lib/due";
+import { closureFor, closedVisitLabel, previousOpenDate } from "../lib/closures";
+import { addDays, parseClock, visitStatus } from "../lib/due";
 import { inPractice } from "../lib/access";
 import { type CoverageRow } from "../lib/coverage";
 import { opsBoardCounts, sumOnHand } from "../lib/opsDashboard";
 import { missingRelation } from "../lib/rpcError";
-import { SITES_KEY } from "../lib/queryKeys";
+import { CLOSURES_KEY, SITES_KEY } from "../lib/queryKeys";
 import {
   formatPlanDay,
+  isServiceDay,
   nextServiceShifts,
   outstandingVisits,
+  showScheduledOn,
+  weekdayOf,
   type PlanSite,
   type ShowDay,
   type TodaySiteState,
@@ -27,6 +31,11 @@ export function HomePage() {
   const clock = torontoNow();
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
   const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
+  const closuresQuery = useQuery({
+    queryKey: [...CLOSURES_KEY, practice],
+    enabled: Boolean(profile),
+    queryFn: () => loadSiteClosures(practice),
+  });
   const showsQuery = useQuery({
     queryKey: ["shows", clock.today],
     enabled: Boolean(profile),
@@ -77,7 +86,7 @@ export function HomePage() {
           flags: board.data.flags,
           levels: board.data.levels,
           onHand: onHandRows,
-          coverage: board.data.coverage ?? [],
+          coverage: (board.data.coverage ?? []).filter((row) => !closureFor(closures, row.site_id, row.service_date)),
           today: clock.today,
           siteIds,
         })
@@ -103,7 +112,9 @@ export function HomePage() {
     date: row.date,
     status: row.status ?? null,
   }));
+  const closures = toClosureSpans(closuresQuery.data ?? []);
   const todayStates: TodaySiteState[] = [];
+  const closedToday: { siteId: string; shortName: string; name: string; detail: string }[] = [];
   const extras = new Map<string, { hint: string | null; hintActive: boolean; milk: boolean }>();
 
   for (const site of visible) {
@@ -121,7 +132,19 @@ export function HomePage() {
     const inProgress = Boolean((openVisit && !openVisit.end_at) || (draftMatches && draft?.sessionId && !pausedSource));
     const incompleteToday = !openVisit && completedToday.length === 0 && siteSessions.some((row) => row.status === "voided" && row.service_date === clock.today);
     const show = (showsQuery.data ?? []).find((row) => row.site_id === site.id && row.date === clock.today);
-    const previous = site.cadence === "daily" ? addDays(clock.today, -1) : site.cadence === "mwf" ? previousMwf(clock.today) : null;
+    const todayClosure = closureFor(closures, site.id, clock.today);
+    if (todayClosure) {
+      closedToday.push({
+        siteId: site.id,
+        shortName: site.short_name,
+        name: site.name,
+        detail: closedVisitLabel(todayClosure.note),
+      });
+    }
+    const previous = previousOpenDate(clock.today, (date) => {
+      if (closureFor(closures, site.id, date)) return false;
+      return isServiceDay(site.cadence, weekdayOf(date), showScheduledOn(shows, site.id, date));
+    });
     const status = visitStatus({
       cadence: site.cadence,
       openingTime: site.opening_time,
@@ -135,6 +158,8 @@ export function HomePage() {
       startedToday: siteSessions.some((row) => row.service_date === clock.today && row.start_at),
       completedDates: completed,
       previousServiceDate: previous,
+      buildingClosed: Boolean(todayClosure),
+      closureNote: todayClosure?.note,
       completedTodayTime: openVisit ? null : completedTodayTime || null,
       pausedTime: pausedTime || null,
       visitInProgress: inProgress,
@@ -165,7 +190,7 @@ export function HomePage() {
 
   const outstanding = outstandingVisits(planSites, todayStates);
   const doneToday = todayStates.filter((row) => row.completed);
-  const nextShifts = nextServiceShifts(planSites, clock.today, shows);
+  const nextShifts = nextServiceShifts(planSites, clock.today, shows, 21, closures);
   const stockFlags = counts?.serviceFlags ?? 0;
   const coverageOpen = board.data?.coverageMissing ? 0 : (counts?.coverageNeeded ?? 0);
 
@@ -175,6 +200,7 @@ export function HomePage() {
       loading={sites.isLoading}
       empty={!sites.isLoading && visible.length === 0}
       error={error}
+      closedToday={closedToday}
       outstanding={outstanding}
       extras={extras}
       doneToday={doneToday.map((row) => planSites.find((site) => site.id === row.siteId)?.shortName ?? "Visit")}
@@ -191,6 +217,7 @@ export function TodayView({
   loading,
   empty,
   error,
+  closedToday = [],
   outstanding,
   extras,
   doneToday,
@@ -203,6 +230,7 @@ export function TodayView({
   loading?: boolean;
   empty?: boolean;
   error?: string;
+  closedToday?: { siteId: string; shortName: string; name: string; detail: string }[];
   outstanding: { siteId: string; shortName: string; name: string; action: string; detail: string }[];
   extras?: Map<string, { hint: string | null; hintActive: boolean; milk: boolean }>;
   doneToday: string[];
@@ -216,6 +244,17 @@ export function TodayView({
       <Title sub={dateLabel}>Today</Title>
       {loading ? <PageSkeleton /> : null}
       {empty ? <p className="text-stone-600">No sites for this mode yet.</p> : null}
+      {closedToday.length > 0 ? (
+        <div className="mb-3 grid gap-3">
+          {closedToday.map((visit) => (
+            <section key={visit.siteId} className="rounded-3xl border-l-4 border-l-stone-400 bg-white p-5 shadow-sm ring-1 ring-black/5">
+              <h2 className="text-3xl font-semibold tracking-tight">{visit.shortName}</h2>
+              <p className="text-base text-stone-600">{visit.name}</p>
+              <p className="mt-2 text-base font-semibold text-stone-800">{visit.detail}</p>
+            </section>
+          ))}
+        </div>
+      ) : null}
       {outstanding.length > 0 ? (
         <div className="grid gap-3">
           {outstanding.map((visit) => {
@@ -241,7 +280,9 @@ export function TodayView({
         </div>
       ) : !loading && !empty ? (
         <section className="rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-5 shadow-sm ring-1 ring-black/5">
-          <h2 className="text-2xl font-semibold tracking-tight">{doneToday.length > 0 ? "You're done for today" : "Nothing scheduled today"}</h2>
+          {closedToday.length === 0 ? (
+            <h2 className="text-2xl font-semibold tracking-tight">{doneToday.length > 0 ? "You're done for today" : "Nothing scheduled today"}</h2>
+          ) : null}
           {nextShifts.length > 0 ? (
             <>
               <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-stone-500">Next shift</p>

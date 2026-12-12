@@ -1,3 +1,4 @@
+import type { ClosureSpan } from "./lib/closures";
 import { supabase } from "./lib/supabase";
 import type { CompletionWrite } from "./lib/queue";
 import { completionsForOpenVisit, keptVisitTimes, mergeCompletions, mergedMilkTimes, unsyncedCompletions } from "./lib/queue";
@@ -7,6 +8,37 @@ import type { SessionRow, SiteRow, Snapshot, SnapItem, SnapSection } from "./lib
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) return value[0] ?? null;
   return value ?? null;
+}
+
+export type SiteClosureRow = {
+  id: string;
+  site_id: string;
+  starts_on: string;
+  ends_on: string;
+  note: string | null;
+  is_sandbox: boolean;
+};
+
+export async function loadSiteClosures(practice: boolean): Promise<SiteClosureRow[]> {
+  const { data, error } = await supabase
+    .from("site_closures")
+    .select("id, site_id, starts_on, ends_on, note, is_sandbox")
+    .eq("is_sandbox", practice)
+    .order("starts_on");
+  if (error) {
+    if (/site_closures|schema cache|does not exist/i.test(error.message)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []) as SiteClosureRow[];
+}
+
+export function toClosureSpans(rows: SiteClosureRow[]): ClosureSpan[] {
+  return rows.map((row) => ({
+    siteId: row.site_id,
+    startsOn: row.starts_on,
+    endsOn: row.ends_on,
+    note: row.note,
+  }));
 }
 
 export type LocalVisit = {

@@ -1,3 +1,4 @@
+import { closureFor, type ClosureSpan } from "./closures";
 import { addDays } from "./due";
 
 export type Cadence = "daily" | "mwf" | "show_days";
@@ -32,6 +33,8 @@ export type ScheduledStop = {
   siteId: string;
   shortName: string;
   name: string;
+  closed: boolean;
+  note: string | null;
 };
 
 export type ShowDay = { siteId: string; date: string; status: string | null };
@@ -70,31 +73,53 @@ export function outstandingVisits(sites: PlanSite[], states: TodaySiteState[]): 
 }
 
 /** The next calendar day, after today, that still has a service stop. */
-export function nextServiceShifts(sites: PlanSite[], today: string, shows: ShowDay[], horizon = 21): ScheduledStop[] {
+export function nextServiceShifts(
+  sites: PlanSite[],
+  today: string,
+  shows: ShowDay[],
+  horizon = 21,
+  closures: ClosureSpan[] = [],
+): ScheduledStop[] {
   const active = sites.filter((site) => site.active);
   for (let offset = 1; offset <= horizon; offset += 1) {
     const date = addDays(today, offset);
-    const stops = stopsOn(active, date, shows);
+    const stops = stopsOn(active, date, shows, closures).filter((stop) => !stop.closed);
     if (stops.length > 0) return stops;
   }
   return [];
 }
 
-/** Service stops from `from` inclusive, for `days` calendar days. */
-export function upcomingServiceDays(sites: PlanSite[], from: string, shows: ShowDay[], days = 14): ScheduledStop[] {
+/** Service stops from `from` inclusive, for `days` calendar days. Closed days stay visible. */
+export function upcomingServiceDays(
+  sites: PlanSite[],
+  from: string,
+  shows: ShowDay[],
+  days = 14,
+  closures: ClosureSpan[] = [],
+): ScheduledStop[] {
   const active = sites.filter((site) => site.active);
   const rows: ScheduledStop[] = [];
   for (let offset = 0; offset < days; offset += 1) {
-    rows.push(...stopsOn(active, addDays(from, offset), shows));
+    rows.push(...stopsOn(active, addDays(from, offset), shows, closures));
   }
   return rows;
 }
 
-function stopsOn(sites: PlanSite[], date: string, shows: ShowDay[]): ScheduledStop[] {
+function stopsOn(sites: PlanSite[], date: string, shows: ShowDay[], closures: ClosureSpan[]): ScheduledStop[] {
   const weekday = weekdayOf(date);
   return sites
     .filter((site) => isServiceDay(site.cadence, weekday, showScheduledOn(shows, site.id, date)))
-    .map((site) => ({ date, siteId: site.id, shortName: site.shortName, name: site.name }));
+    .map((site) => {
+      const closed = closureFor(closures, site.id, date);
+      return {
+        date,
+        siteId: site.id,
+        shortName: site.shortName,
+        name: site.name,
+        closed: Boolean(closed),
+        note: closed?.note ?? null,
+      };
+    });
 }
 
 export function formatPlanDay(isoDate: string): string {
