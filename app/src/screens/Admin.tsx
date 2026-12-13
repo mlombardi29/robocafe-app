@@ -10,12 +10,14 @@ import { type CoverageRow } from "../lib/coverage";
 import { torontoNow } from "../lib/dates";
 import { thresholdDetail } from "../lib/due";
 import { offboardingTitles } from "../lib/offboarding";
+import { clearSaved, openPinDraft, pinResetSavedMessage, resetPinRequest, typePin, type PinDraft } from "../lib/pinReset";
 import { opsBoardCounts, sumOnHand } from "../lib/opsDashboard";
 import { createPendingGate, runPending } from "../lib/pendingAction";
 import { missingRelation } from "../lib/rpcError";
 import { supabase } from "../lib/supabase";
 import type { Role, SiteRow } from "../lib/types";
 import { CorrectionGlanceView } from "./CorrectionGlance";
+import { PeopleCards } from "./PeopleCards";
 import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { useReorderBanner } from "./StockPages";
 import { ReorderBanner } from "./stockViews";
@@ -346,15 +348,44 @@ export function PeoplePage() {
       return data ?? [];
     },
   });
-  const [pin, setPin] = useState("");
+  const [draft, setDraft] = useState<PinDraft | null>(null);
+  const [saved, setSaved] = useState<Record<string, string>>({});
+  const [resetBusy, setResetBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function act(action: string, personId: string, extra: Record<string, unknown> = {}) {
+  function beginReset(personId: string) {
+    if (resetBusy) return;
+    setDraft(openPinDraft(personId));
+    setSaved((current) => clearSaved(current, personId));
+  }
+
+  async function saveReset(personId: string) {
+    if (!draft || draft.personId !== personId || resetBusy) return;
+    const request = resetPinRequest(personId, draft.pin);
+    if (!request.ok) {
+      setDraft({ ...draft, error: request.error });
+      return;
+    }
+    const person = (people.data ?? []).find((row) => row.id === personId);
+    setResetBusy(true);
+    try {
+      await callAdmin(request.body);
+      setSaved((current) => ({ ...current, [personId]: pinResetSavedMessage(person?.goes_by ?? "them") }));
+      setDraft(null);
+    } catch (err) {
+      const text = err instanceof Error ? err.message : "Could not save.";
+      setDraft((current) => (current && current.personId === personId ? { ...current, error: text } : current));
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function act(action: "unlock" | "deactivate", personId: string) {
     setError("");
     setMessage("");
     try {
-      await callAdmin({ action, person_id: personId, temp_pin: pin, ...extra });
+      await callAdmin({ action, person_id: personId });
       if (action === "deactivate") {
         const person = (people.data ?? []).find((row) => row.id === personId);
         const note = await buildOffboarding(personId, person?.goes_by ?? "This person");
@@ -371,22 +402,20 @@ export function PeoplePage() {
     <Screen>
       <BackLink to="/admin">Admin</BackLink>
       <Title>Manage profiles</Title>
-      <Field label="Temporary PIN for a reset">
-        <input className={inputClass} inputMode="numeric" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} />
-      </Field>
-      <div className="grid gap-3">
-        {(people.data ?? []).map((person) => (
-          <Card key={person.id}>
-            <p className="text-lg font-semibold">{person.goes_by}</p>
-            <p className="text-sm text-stone-600">{person.full_name} · {person.role} · {person.active ? "Active" : "Inactive"}</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button tone="quiet" onClick={() => void act("reset_pin", person.id)}>Reset PIN</Button>
-              <Button tone="quiet" onClick={() => void act("unlock", person.id)}>Unlock</Button>
-              <Button tone="quiet" onClick={() => void act("deactivate", person.id)}>Deactivate</Button>
-            </div>
-          </Card>
-        ))}
-      </div>
+      <PeopleCards
+        people={people.data ?? []}
+        draft={draft}
+        saved={saved}
+        busy={resetBusy}
+        onBegin={beginReset}
+        onPin={(raw) => setDraft((current) => (current ? typePin(current, raw) : current))}
+        onSave={(personId) => void saveReset(personId)}
+        onCancel={() => {
+          if (!resetBusy) setDraft(null);
+        }}
+        onUnlock={(personId) => void act("unlock", personId)}
+        onDeactivate={(personId) => void act("deactivate", personId)}
+      />
       {message ? <p className="mt-3 text-sm">{message}</p> : null}
       <ErrorText>{error}</ErrorText>
     </Screen>
