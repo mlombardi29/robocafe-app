@@ -1,7 +1,7 @@
 import { closureFor, type ClosureSpan } from "./closures";
-import { addDays } from "./due";
+import { addDays, isWeekdayService, type SiteCadence } from "./due";
 
-export type Cadence = "daily" | "mwf" | "show_days";
+export type Cadence = SiteCadence;
 
 export type PlanSite = {
   id: string;
@@ -48,11 +48,10 @@ export function showScheduledOn(shows: ShowDay[], siteId: string, date: string):
   return shows.some((row) => row.siteId === siteId && row.date === date && row.status === "scheduled");
 }
 
-/** Daily is every day. Mon/Wed/Fri is those weekdays. A show site is due only on a scheduled show. */
+/** Daily is every day. mwf is Mon/Wed/Fri. sun_tue_thu is Sun/Tue/Thu. A show site is due only on a scheduled show. */
 export function isServiceDay(cadence: Cadence, weekday: number, showScheduled: boolean): boolean {
-  if (cadence === "daily") return true;
-  if (cadence === "mwf") return weekday === 1 || weekday === 3 || weekday === 5;
-  return showScheduled;
+  if (cadence === "show_days") return showScheduled;
+  return isWeekdayService(cadence, weekday);
 }
 
 export function outstandingVisits(sites: PlanSite[], states: TodaySiteState[]): OutstandingVisit[] {

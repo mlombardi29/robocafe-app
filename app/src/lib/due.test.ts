@@ -210,9 +210,31 @@ describe("visitStatus", () => {
     expect(midday.softHint).toBe("Best before 11am or after 3pm");
   });
 
-  it("limits UofT to Monday, Wednesday, and Friday", () => {
+  it("limits mwf to Monday, Wednesday, and Friday", () => {
     expect(visitStatus({ ...base, cadence: "mwf", weekday: 2 }).due).toBe(false);
     expect(visitStatus({ ...base, cadence: "mwf", weekday: 3, previousServiceDate: "2026-11-02", completedDates: ["2026-11-02"] }).due).toBe(true);
+  });
+
+  it("marks sun_tue_thu due on Sunday, Tuesday, and Thursday", () => {
+    const quiet = { ...base, previousServiceDate: null };
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 0 }).due).toBe(true);
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 2 }).label).toBe("Due today");
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 4 }).due).toBe(true);
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 1 }).due).toBe(false);
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 1 }).label).toBe("Not a service day");
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 3 }).due).toBe(false);
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 5 }).due).toBe(false);
+    expect(visitStatus({ ...quiet, cadence: "sun_tue_thu", weekday: 6 }).due).toBe(false);
+    const sundayFlag = visitStatus({
+      ...quiet,
+      cadence: "sun_tue_thu",
+      weekday: 0,
+      openingTime: "10:00",
+      beforeOpeningEnabled: true,
+      nowMinutes: 12 * 60,
+    });
+    expect(sundayFlag.beforeOpening).toBe(false);
+    expect(sundayFlag.label).toBe("Due today");
   });
 
   it("shows RBC only on a scheduled show day", () => {

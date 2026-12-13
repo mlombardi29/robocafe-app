@@ -5,6 +5,7 @@ import {
   nextServiceShifts,
   outstandingVisits,
   upcomingServiceDays,
+  weekdayOf,
   type PlanSite,
   type TodaySiteState,
 } from "./homePlan";
@@ -72,5 +73,29 @@ describe("home plan", () => {
   it("lists a show only on its scheduled day", () => {
     const rows = upcomingServiceDays([rbc], "2026-11-16", [{ siteId: "rbc", date: "2026-11-18", status: "scheduled" }], 4);
     expect(rows.map((row) => row.date)).toEqual(["2026-11-18"]);
+  });
+
+  it("lists U of T on Sun Dec 13, Tue Dec 15, and Thu Dec 17", () => {
+    const uoftStt: PlanSite = { ...uoft, cadence: "sun_tue_thu" };
+    expect(weekdayOf("2026-12-13")).toBe(0);
+    expect(weekdayOf("2026-12-14")).toBe(1);
+    expect(weekdayOf("2026-12-15")).toBe(2);
+    expect(weekdayOf("2026-12-16")).toBe(3);
+    expect(weekdayOf("2026-12-17")).toBe(4);
+    expect(weekdayOf("2026-12-18")).toBe(5);
+    expect(isServiceDay("sun_tue_thu", 0, false)).toBe(true);
+    expect(isServiceDay("sun_tue_thu", 2, false)).toBe(true);
+    expect(isServiceDay("sun_tue_thu", 4, false)).toBe(true);
+    expect(isServiceDay("sun_tue_thu", 1, false)).toBe(false);
+    expect(isServiceDay("sun_tue_thu", 3, false)).toBe(false);
+    expect(isServiceDay("sun_tue_thu", 5, false)).toBe(false);
+    expect(isServiceDay("sun_tue_thu", 6, false)).toBe(false);
+
+    const week = upcomingServiceDays([sinai, uoftStt, rbc], "2026-12-13", [], 6);
+    const dates = (siteId: string) => week.filter((row) => row.siteId === siteId).map((row) => row.date);
+    expect(dates("uoft")).toEqual(["2026-12-13", "2026-12-15", "2026-12-17"]);
+    expect(dates("sinai")).toEqual(["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]);
+    expect(dates("rbc")).toEqual([]);
+    expect(week.filter((row) => row.siteId === "uoft").every((row) => !row.closed)).toBe(true);
   });
 });

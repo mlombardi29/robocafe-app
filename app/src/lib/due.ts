@@ -124,8 +124,19 @@ export function evaluateDue(item: DueItem, lastDoneAt: string | null, today: str
   return { show: true, due, overdue: false, detail, placeholder, daysSince: since };
 }
 
+/** Site service rhythm. Sunday is weekday 0. */
+export type SiteCadence = "daily" | "mwf" | "sun_tue_thu" | "show_days";
+
+/** True for a weekday cadence. Show days are decided by the caller. */
+export function isWeekdayService(cadence: SiteCadence, weekday: number): boolean {
+  if (cadence === "daily") return true;
+  if (cadence === "mwf") return weekday === 1 || weekday === 3 || weekday === 5;
+  if (cadence === "sun_tue_thu") return weekday === 0 || weekday === 2 || weekday === 4;
+  return false;
+}
+
 export type VisitInput = {
-  cadence: "daily" | "mwf" | "show_days";
+  cadence: SiteCadence;
   /** "HH:MM" or null. Null keeps the Monday red flag off. */
   openingTime: string | null;
   /**
@@ -314,9 +325,7 @@ export function visitStatus(input: VisitInput): VisitStatus {
     };
   }
 
-  const serviceDay =
-    input.cadence === "daily" ||
-    (input.cadence === "mwf" && (input.weekday === 1 || input.weekday === 3 || input.weekday === 5));
+  const serviceDay = isWeekdayService(input.cadence, input.weekday);
 
   if (!serviceDay) {
     return {

@@ -1997,6 +1997,43 @@ async function main() {
   const gone = await db.query<{ n: number }>(`select count(*)::int as n from public.site_closures where id = '${closure.rows[0].id}'`);
   assert(gone.rows[0].n === 0, "an admin could not remove a closure");
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0034_sun_tue_thu.sql"), "utf8"));
+  const rhythms = await db.query<{ short_name: string; cadence: string; rule: string }>(
+    `select s.short_name, s.cadence, r.rule
+     from public.sites s
+     join public.schedule_rules r on r.site_id = s.id
+     order by s.short_name`,
+  );
+  const rhythm = Object.fromEntries(rhythms.rows.map((row) => [row.short_name, row]));
+  assert(rhythm.UofT?.cadence === "sun_tue_thu" && rhythm.UofT?.rule === "sun_tue_thu", "UofT was not moved to sun_tue_thu");
+  assert(
+    rhythm["PRACTICE UofT"]?.cadence === "sun_tue_thu" && rhythm["PRACTICE UofT"]?.rule === "sun_tue_thu",
+    "practice UofT was not moved to sun_tue_thu",
+  );
+  assert(rhythm.Sinai?.cadence === "daily" && rhythm.Sinai?.rule === "daily", "Sinai cadence changed");
+  assert(rhythm["PRACTICE Sinai"]?.cadence === "daily" && rhythm["PRACTICE Sinai"]?.rule === "daily", "practice Sinai cadence changed");
+  assert(rhythm.RBC?.cadence === "show_days" && rhythm.RBC?.rule === "show_days", "RBC cadence changed");
+  assert(rhythm["PRACTICE RBC"]?.cadence === "show_days" && rhythm["PRACTICE RBC"]?.rule === "show_days", "practice RBC cadence changed");
+  assert(
+    await errorIncludes(ADMIN, "update public.sites set cadence = 'nope' where short_name = 'Sinai'", "check"),
+    "sites cadence check accepted an unknown value",
+  );
+  assert(
+    await errorIncludes(
+      ADMIN,
+      "update public.schedule_rules set rule = 'nope' where site_id = (select id from public.sites where short_name = 'RBC')",
+      "check",
+    ),
+    "schedule rule check accepted an unknown value",
+  );
+  const sinaiAfter = await db.query<{ cadence: string; rule: string }>(
+    `select s.cadence, r.rule
+     from public.sites s
+     join public.schedule_rules r on r.site_id = s.id
+     where s.short_name = 'Sinai'`,
+  );
+  assert(sinaiAfter.rows[0]?.cadence === "daily" && sinaiAfter.rows[0]?.rule === "daily", "Sinai changed after the rejected update");
+
   console.log("RLS checks passed");
   await db.close();
 }
