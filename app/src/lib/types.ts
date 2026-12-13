@@ -1,4 +1,4 @@
-import type { CadenceType } from "./due";
+import type { CadenceType, SiteCadence } from "./due";
 
 export type Role = "admin" | "tech" | "trainee" | "visitor";
 export type Mode = "live" | "practice";
@@ -57,7 +57,7 @@ export type SiteRow = {
   short_name: string;
   model_id: string;
   serial: string | null;
-  cadence: "daily" | "mwf" | "show_days";
+  cadence: SiteCadence;
   opening_time: string | null;
   closing_time?: string | null;
   /** Soft preferred service ends here (e.g. 11:00). Null = no soft window. */

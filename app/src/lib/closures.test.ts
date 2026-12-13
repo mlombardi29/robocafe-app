@@ -54,4 +54,41 @@ describe("site closures", () => {
     expect(nextServiceShifts([uoft], "2026-12-18", [], 21, holiday).map((row) => row.date)).toEqual([]);
     expect(nextServiceShifts([uoft], "2027-01-08", [], 21, holiday).map((row) => row.date)).toEqual(["2027-01-11"]);
   });
+
+  it("keeps the Sun/Tue/Thu holiday closed and the Dec 13 week open", () => {
+    const uoftStt: PlanSite = { ...uoft, cadence: "sun_tue_thu" };
+    const openDay = (date: string) =>
+      !closureFor(holiday, "uoft", date) && isServiceDay("sun_tue_thu", weekdayOf(date), false);
+    expect(previousOpenDate("2027-01-12", openDay)).toBe("2026-12-17");
+    const rows = upcomingServiceDays([uoftStt], "2026-12-13", [], 14, holiday);
+    expect(rows.map((row) => [row.date, row.closed])).toEqual([
+      ["2026-12-13", false],
+      ["2026-12-15", false],
+      ["2026-12-17", false],
+      ["2026-12-20", true],
+      ["2026-12-22", true],
+      ["2026-12-24", true],
+    ]);
+    expect(rows.filter((row) => row.closed).every((row) => row.note === "Building closed")).toBe(true);
+    expect(nextServiceShifts([uoftStt], "2026-12-13", [], 21, holiday).map((row) => row.date)).toEqual(["2026-12-15"]);
+    expect(nextServiceShifts([uoftStt], "2026-12-17", [], 21, holiday)).toEqual([]);
+    expect(nextServiceShifts([uoftStt], "2026-12-17", [], 30, holiday).map((row) => row.date)).toEqual(["2027-01-12"]);
+    const closedSunday = visitStatus({
+      cadence: "sun_tue_thu",
+      openingTime: null,
+      active: true,
+      weekday: weekdayOf("2026-12-20"),
+      nowMinutes: 15 * 60,
+      showStartMinutes: null,
+      showStatus: null,
+      startedToday: false,
+      completedDates: ["2026-12-17"],
+      previousServiceDate: "2026-12-17",
+      buildingClosed: true,
+      closureNote: "Building closed",
+    });
+    expect(closedSunday.due).toBe(false);
+    expect(closedSunday.missed).toBe(false);
+    expect(closedSunday.label).toBe("Building closed, no visit. Building closed");
+  });
 });
