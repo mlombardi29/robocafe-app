@@ -2034,6 +2034,88 @@ async function main() {
   );
   assert(sinaiAfter.rows[0]?.cadence === "daily" && sinaiAfter.rows[0]?.rule === "daily", "Sinai changed after the rejected update");
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0035_payroll_pending_time_changes.sql"), "utf8"));
+  type PendingFeed = {
+    has_pending_time_changes: boolean;
+    pending_time_change_count: number;
+    people: {
+      person_id: string;
+      ok: boolean;
+      blockers: { code: string }[];
+      pending_time_changes: {
+        id: string;
+        session_id: string;
+        service_date: string;
+        kiosk: string;
+        current_end: string | null;
+        requested_end: string | null;
+        status: string;
+      }[];
+      lines: { source_id: string; status: string; section: string; qty_hours: number | null; end_at: string | null }[];
+      totals: { labour_hours: number };
+    }[];
+  };
+  async function pendingFeed() {
+    const rows = await asUser<{ feed: string }>(ADMIN, "select public.payroll_export_week('2026-12-07')::text as feed");
+    return JSON.parse(rows.rows[0].feed) as PendingFeed;
+  }
+  const stillClean = await pendingFeed();
+  const stillTech = stillClean.people.find((person) => person.person_id === TECH);
+  assert(stillClean.has_pending_time_changes === false && stillClean.pending_time_change_count === 0, "a week with no requests was marked pending");
+  assert(stillTech?.ok === true && Number(stillTech.totals.labour_hours) === 3.75, "the pending migration changed a clean week");
+  assert(stillTech.lines.filter((line) => line.section === "labour").every((line) => line.status === "ready"), "a clean labour line was not ready");
+
+  const pendingId = "e1111111-1111-4111-8111-111111111111";
+  const secondId = "e2222222-2222-4222-8222-222222222222";
+  const rejectedId = "e3333333-3333-4333-8333-333333333333";
+  const otherWeekId = "e4444444-4444-4444-8444-444444444444";
+  const practiceId = "e5555555-5555-4555-8555-555555555555";
+  const pendingOnlyPerson = "77777777-7777-4777-8777-777777777777";
+  const pendingVoidedVisit = "a7777777-7777-4777-8777-777777777777";
+  const voidedRequest = "e6666666-6666-4666-8666-666666666666";
+  const approveVisit = "a8888888-8888-4888-8888-888888888888";
+  const approveRequest = "e7777777-7777-4777-8777-777777777777";
+  await db.exec(`
+    insert into public.time_corrections (id, session_id, requested_by, reason, requested_start, requested_end, status, is_sandbox) values
+      ('${pendingId}', 'a1111111-1111-4111-8111-111111111111', '${TECH}', 'longer visit', '2026-12-07 14:00:00+00', '2026-12-07 16:00:00+00', 'pending', false),
+      ('${secondId}', 'a1111111-1111-4111-8111-111111111111', '${TECH}', 'second note', '2026-12-07 14:10:00+00', '2026-12-07 16:10:00+00', 'pending', false),
+      ('${rejectedId}', 'a2222222-2222-4222-8222-222222222222', '${TECH}', 'no', '2026-12-07 18:00:00+00', '2026-12-07 19:00:00+00', 'rejected', false),
+      ('${otherWeekId}', 'a5555555-5555-4555-8555-555555555555', '${TECH}', 'last week', '2026-12-06 15:00:00+00', '2026-12-06 17:00:00+00', 'pending', false);
+    insert into public.people (id, auth_user_id, full_name, goes_by, role, active, mode) values
+      ('${pendingOnlyPerson}', '${pendingOnlyPerson}', 'Pending Only', 'Pending', 'tech', true, 'live');
+    insert into public.service_sessions (id, site_id, person_id, service_date, status, start_at, end_at, is_sandbox) values
+      ('${pendingVoidedVisit}', '${sinai}', '${pendingOnlyPerson}', '2026-12-08', 'voided', '2026-12-08 15:00:00+00', '2026-12-08 16:00:00+00', false),
+      ('f1111111-1111-4111-8111-111111111111', '${practiceSinai}', '${TECH}', '2026-12-08', 'completed', '2026-12-08 15:00:00+00', '2026-12-08 16:00:00+00', true),
+      ('${approveVisit}', '${sinai}', '${TECH}', '2026-12-11', 'completed', '2026-12-11 15:00:00+00', '2026-12-11 16:00:00+00', false);
+    insert into public.time_corrections (id, session_id, requested_by, reason, requested_start, requested_end, status, is_sandbox) values
+      ('${voidedRequest}', '${pendingVoidedVisit}', '${pendingOnlyPerson}', 'voided visit', '2026-12-08 15:00:00+00', '2026-12-08 17:00:00+00', 'pending', false),
+      ('${practiceId}', 'f1111111-1111-4111-8111-111111111111', '${TECH}', 'practice', '2026-12-08 15:00:00+00', '2026-12-08 17:00:00+00', 'pending', true),
+      ('${approveRequest}', '${approveVisit}', '${TECH}', 'stay later', '2026-12-11 15:00:00+00', '2026-12-11 17:00:00+00', 'pending', false);
+  `);
+  const waiting = await pendingFeed();
+  assert(waiting.has_pending_time_changes === true && waiting.pending_time_change_count === 4, `pending count was ${waiting.pending_time_change_count}`);
+  const waitingTech = waiting.people.find((person) => person.person_id === TECH);
+  const changed = waitingTech?.lines.find((line) => line.source_id === "a1111111-1111-4111-8111-111111111111");
+  assert(changed?.status === "pending_time_change", "a visit with a waiting request stayed ready");
+  assert(waitingTech?.lines.find((line) => line.source_id === "a2222222-2222-4222-8222-222222222222")?.status === "ready", "a rejected request flagged the visit");
+  assert(!waitingTech?.pending_time_changes.some((row) => row.id === rejectedId || row.id === otherWeekId || row.id === practiceId), "a rejected, other-week, or practice request was listed");
+  assert(waitingTech?.pending_time_changes.filter((row) => row.session_id === "a1111111-1111-4111-8111-111111111111").length === 2, "two waiting requests on one visit were merged");
+  assert(waitingTech?.pending_time_changes.every((row) => row.status === "pending" && row.kiosk === "Sinai" && row.requested_end), "a pending request was missing its kiosk or requested end");
+  assert(Number(waitingTech?.totals.labour_hours) === 2.25, `pending hours were still counted: ${waitingTech?.totals.labour_hours}`);
+  assert(waitingTech?.ok === false && waitingTech.blockers.some((item) => item.code === "pending_time_change"), "a waiting request did not block filing");
+  const requestOnly = waiting.people.find((person) => person.person_id === pendingOnlyPerson);
+  assert(requestOnly?.lines.length === 0 && requestOnly.pending_time_changes.length === 1 && requestOnly.pending_time_changes[0].id === voidedRequest, "a person with only a waiting request was dropped");
+  await asUser(ADMIN, `select public.decide_correction('${approveRequest}', true, 'ok')`);
+  const approved = await pendingFeed();
+  const approvedTech = approved.people.find((person) => person.person_id === TECH);
+  const approvedLine = approvedTech?.lines.find((line) => line.source_id === approveVisit);
+  assert(approvedLine?.status === "ready", "an approved request left the visit pending");
+  assert(!approvedTech?.pending_time_changes.some((row) => row.id === approveRequest), "an approved request was still pending");
+  assert(approved.pending_time_change_count === 3, `approving one request left ${approved.pending_time_change_count}`);
+  const storedEnd = await db.query<{ end_at: string }>(`select end_at::text from public.service_sessions where id = '${approveVisit}'`);
+  assert(storedEnd.rows[0].end_at.startsWith("2026-12-11 17:00:00"), `approval did not write the requested end: ${storedEnd.rows[0].end_at}`);
+  assert(String(approvedLine?.end_at).includes("17:00:00"), `the feed did not show the approved end: ${approvedLine?.end_at}`);
+
   console.log("RLS checks passed");
   await db.close();
 }
