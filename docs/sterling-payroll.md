@@ -10,7 +10,7 @@ Use America/Toronto. Pull the last Monday–Sunday week that has already ended. 
 
 The first week this method files is Monday 7 Dec 2026 through Sunday 13 Dec 2026. The feed rejects any earlier Monday and any date that is not a Monday.
 
-Skip a person with no lines. If `ok` is false, do not create tabs and do not update the Running Total. Report `blockers` and `flags`.
+Skip a person with no lines and no pending time change. If `ok` is false, do not create tabs and do not update the Running Total. Report `blockers` and `flags`. If `has_pending_time_changes` is true, stop and report those requests. Do not file a line whose `status` is `pending_time_change`.
 
 A missing paper or photo receipt does not block. Those reimbursements are included.
 
@@ -24,6 +24,8 @@ A missing paper or photo receipt does not block. Those reimbursements are includ
 The response is JSON:
 
 - `week_start`, `week_end` as `YYYY-MM-DD`
+- `has_pending_time_changes`: true when any visit in the week still has a waiting time-change request
+- `pending_time_change_count`: how many of those requests there are
 - `limits`: 12 labour, 9 pickups, 5 reimbursements
 - `people[]`:
   - `full_name` only. No phone and no address.
@@ -31,7 +33,8 @@ The response is JSON:
   - `ok`
   - `flags`: `no_hourly_rate`, `mixed_rates`, `trip_rate_mismatch`, `unpaired_milk_supplies`
   - `blockers[]` with `code` and `message`
-  - `lines[]` in paste order. `line_number` starts at 1 inside each section.
+  - `pending_time_changes[]`: each waiting request for that person this week. `id` is the request. `session_id` matches the labour line `source_id` when that visit is in the feed. Also `service_date`, `kiosk`, `current_start`, `current_end`, `requested_start`, `requested_end`, and `status` (`pending`).
+  - `lines[]` in paste order. `line_number` starts at 1 inside each section. `status` is `ready` or `pending_time_change`.
   - `totals`: `labour_hours`, `labour_pay`, `pickup_pay`, `reimbursements`, `grand_total`
 
 `labour_pay` is the sum of each line's `round(hours × rate, 2)`. Forty minutes is 0.67 hours, and 0.67 × $28 is $18.76. The week total is that sum, so it matches adding the labour lines. It is null when labour exists and there is no single rate. `pickup_pay` uses the template flats: $10 for each Milk Run and $12 for each Warehouse Pick Up. `reimbursements` is the sum of Supplies amounts, each already in cents. `grand_total` is labour pay plus pickup pay plus reimbursements.
@@ -71,7 +74,7 @@ The only column F cell Sterling sets is F2, the title. Do not edit any other F o
 
 Leave E9, E10, and B6:B9 as the template has them. Do not invent a phone or an address.
 
-Paste `lines` into B:D only, in `line_number` order. `line_number` 1 is the first row of that block.
+Paste `lines` whose `status` is `ready` into B:D only, in `line_number` order. `line_number` 1 is the first row of that block. Do not paste a line whose `status` is `pending_time_change`. That visit is not in `totals`.
 
 | Section | Rows | B | C | D |
 |---|---|---|---|---|
@@ -132,6 +135,9 @@ Add one row. Leave older rows as they are.
 - Ready reimbursement lines are more than 5
 - Labour hours exist and there is no single hourly rate (`no_hourly_rate` or `mixed_rates`)
 - A Supplies line has no Milk Run on that date, or a Milk Run has no Supplies line on that date
+- A time-change request for a visit in the week is still `pending` (`pending_time_change`)
+
+A pending request is one row in `time_corrections` with status `pending`. Report `has_pending_time_changes`, `pending_time_change_count`, and each person's `pending_time_changes`. Name the request `id`, the date, the kiosk, the current times, and the requested times. Do not file that visit. An approved request is already written onto the visit, so the line times are the approved ones and the request is not listed. A rejected request changes nothing and is not listed. A request on a visit outside this week is not listed.
 
 Do not spill lines into a total row or the next block. Do not create a second invoice for the overflow. Report the counts and stop.
 
