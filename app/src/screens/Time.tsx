@@ -1,14 +1,14 @@
-import { useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
-import { formatTorontoTime, instantOnTorontoDay, torontoNow } from "../lib/dates";
+import { formatTorontoTime, torontoNow } from "../lib/dates";
 import { correctionGlance } from "../lib/correctionGlance";
-import { createPendingGate, runPending } from "../lib/pendingAction";
-import { durationLabel, durationMinutes, inRange, rangeBounds, spansOverSixHours, type RangeKey } from "../lib/timeRange";
+import { durationLabel, durationMinutes, inRange, rangeBounds, type RangeKey } from "../lib/timeRange";
 import { supabase } from "../lib/supabase";
 import { CorrectionGlanceView } from "./CorrectionGlance";
-import { Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
+import { CorrectionRequestForm } from "./CorrectionRequestForm";
+import { Button, Card, Screen, Title, inputClass } from "../ui";
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 const RANGES: { key: RangeKey; label: string }[] = [
@@ -31,16 +31,9 @@ type Session = {
 
 export function TimePage() {
   const { profile } = useAuth();
-  const queryClient = useQueryClient();
   const today = torontoNow().today;
   const [openId, setOpenId] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
-  const [date, setDate] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
-  const pendingGate = useRef(createPendingGate()).current;
+  const [sentIds, setSentIds] = useState<string[]>([]);
   const [range, setRange] = useState<RangeKey>("this-month");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [customFrom, setCustomFrom] = useState(today);
@@ -103,38 +96,6 @@ export function TimePage() {
     }
     return [...yearMap.entries()].map(([year, months]) => [year, [...months.entries()]] as const);
   }, [visible]);
-
-  async function send() {
-    await runPending(pendingGate, setBusy, "send", async () => {
-      if (!openId || reason.trim().length < 3) {
-        setError("Say what should change.");
-        return;
-      }
-      const requestedStart = date && start ? instantOnTorontoDay(date, start) : null;
-      const requestedEnd = date && end ? instantOnTorontoDay(date, end) : null;
-      if (spansOverSixHours(requestedStart, requestedEnd)) {
-        const ok = window.confirm("That corrected time is over 6 hours. Check AM/PM before sending.");
-        if (!ok) return;
-      }
-      setError("");
-      const { error: insertError } = await supabase.from("time_corrections").insert({
-        session_id: openId,
-        requested_by: profile!.id,
-        reason: reason.trim(),
-        requested_start: requestedStart,
-        requested_end: requestedEnd,
-        idempotency_key: crypto.randomUUID(),
-      });
-      if (insertError) {
-        setError(insertError.message);
-        return;
-      }
-      setOpenId(null);
-      setReason("");
-      await queryClient.invalidateQueries({ queryKey: ["my-time"] });
-      await queryClient.invalidateQueries({ queryKey: ["my-corrections"] });
-    });
-  }
 
   return (
     <Screen>
@@ -234,25 +195,21 @@ export function TimePage() {
                         <Link to={`/history/${row.id}`} className="flex min-h-12 items-center justify-center rounded-2xl bg-white px-3 text-center text-base font-semibold text-stone-800 ring-1 ring-stone-200">
                           View servicing
                         </Link>
-                        <Button tone="quiet" onClick={() => { setOpenId(row.id); setDate(row.service_date); }}>
+                        <Button tone="quiet" onClick={() => setOpenId(row.id)}>
                           Request a correction
                         </Button>
                       </div>
                       {openId === row.id ? (
                         <div className="mt-3">
-                          <Field label="What should change?">
-                            <textarea className={`${inputClass} min-h-24 py-3`} value={reason} onChange={(event) => setReason(event.target.value)} />
-                          </Field>
-                          <Field label="Date">
-                            <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-                          </Field>
-                          <Field label="Requested start">
-                            <input className={inputClass} type="time" value={start} onChange={(event) => setStart(event.target.value)} />
-                          </Field>
-                          <Field label="Requested end">
-                            <input className={inputClass} type="time" value={end} onChange={(event) => setEnd(event.target.value)} />
-                          </Field>
-                          <Button disabled={Boolean(busy)} onClick={() => void send()}>{busy === "send" ? "Sending" : "Send request"}</Button>
+                          <CorrectionRequestForm
+                            key={row.id}
+                            sessionId={row.id}
+                            requestedBy={profile?.id ?? ""}
+                            visitDate={row.service_date}
+                            warnIfLong
+                            alreadySent={sentIds.includes(row.id)}
+                            onSent={() => setSentIds((current) => current.includes(row.id) ? current : [...current, row.id])}
+                          />
                         </div>
                       ) : null}
                     </Card>
@@ -268,7 +225,6 @@ export function TimePage() {
         {query.isLoading ? <p className="text-stone-600">Loading…</p> : null}
         {!query.isLoading && visible.length === 0 ? <p className="text-stone-600">No submitted visits in this range.</p> : null}
       </div>
-      <ErrorText>{error}</ErrorText>
     </Screen>
   );
 }

@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth";
-import { formatTorontoTime, formatWhen, instantOnTorontoDay } from "../lib/dates";
+import { formatTorontoTime, formatWhen } from "../lib/dates";
 import { durationLabel, durationMinutes } from "../lib/timeRange";
 import { supabase } from "../lib/supabase";
-import { BackLink, Button, Card, ErrorText, Field, Screen, inputClass } from "../ui";
+import { BackLink, Card, ErrorText, Screen } from "../ui";
+import { CorrectionRequestForm } from "./CorrectionRequestForm";
 import type { Snapshot } from "../lib/types";
 
 type Named = { short_name?: string; goes_by?: string } | { short_name?: string; goes_by?: string }[] | null;
@@ -81,14 +81,6 @@ export function HistoryPage({ bare = false }: { bare?: boolean }) {
 export function HistoryVisitPage() {
   const { sessionId = "" } = useParams();
   const { profile } = useAuth();
-  const queryClient = useQueryClient();
-  const [reason, setReason] = useState("");
-  const [date, setDate] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
   const query = useQuery({
     queryKey: ["history-visit", sessionId],
     enabled: Boolean(sessionId),
@@ -132,31 +124,6 @@ export function HistoryVisitPage() {
   const byItem = new Map(query.data.completions.map((row) => [row.item_id, row]));
   const site = one(session.sites);
   const person = one(session.people);
-
-  async function sendCorrection() {
-    if (!profile || reason.trim().length < 3) {
-      setError("Say what should change.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    const { error: insertError } = await supabase.from("time_corrections").insert({
-      session_id: sessionId,
-      requested_by: profile.id,
-      reason: reason.trim(),
-      requested_start: date && start ? instantOnTorontoDay(date, start) : null,
-      requested_end: date && end ? instantOnTorontoDay(date, end) : null,
-      idempotency_key: crypto.randomUUID(),
-    });
-    setBusy(false);
-    if (insertError) {
-      setError(insertError.message);
-      return;
-    }
-    setSent(true);
-    setReason("");
-    await queryClient.invalidateQueries({ queryKey: ["my-time"] });
-  }
   const steps = (snapshot?.sections ?? []).flatMap((section) =>
     section.items.map((item) => ({
       title: item.title,
@@ -187,21 +154,11 @@ export function HistoryVisitPage() {
       </div>
       <Card className="mt-4">
         <h2 className="text-lg font-semibold">Request a correction</h2>
-        {sent ? <p className="mt-2 text-sm font-medium text-emerald-800">Request sent.</p> : null}
-        <Field label="What should change?">
-          <textarea className={`${inputClass} min-h-24 py-3`} value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Field>
-        <Field label="Date">
-          <input className={inputClass} type="date" value={date || session.service_date} onChange={(event) => setDate(event.target.value)} />
-        </Field>
-        <Field label="Requested start">
-          <input className={inputClass} type="time" value={start} onChange={(event) => setStart(event.target.value)} />
-        </Field>
-        <Field label="Requested end">
-          <input className={inputClass} type="time" value={end} onChange={(event) => setEnd(event.target.value)} />
-        </Field>
-        <Button disabled={busy} onClick={() => void sendCorrection()}>{busy ? "Sending" : "Send request"}</Button>
-        <ErrorText>{error}</ErrorText>
+        <CorrectionRequestForm
+          sessionId={sessionId}
+          requestedBy={profile?.id ?? ""}
+          visitDate={session.service_date}
+        />
       </Card>
     </Screen>
   );
