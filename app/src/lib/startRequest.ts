@@ -4,6 +4,8 @@ export type StartJob = {
   start: string;
   estimated: boolean;
   photoAudit?: boolean;
+  /** Toronto calendar day the tech is working. Omitted keeps the server's old start-time date. */
+  serviceDate?: string;
 };
 
 export function startRequest(job: StartJob) {
@@ -13,6 +15,7 @@ export function startRequest(job: StartJob) {
     p_start: string;
     p_estimated: boolean;
     p_photo_audit?: true;
+    p_service_date?: string;
   } = {
     p_id: job.id,
     p_site: job.siteId,
@@ -20,6 +23,7 @@ export function startRequest(job: StartJob) {
     p_estimated: job.estimated,
   };
   if (job.photoAudit) args.p_photo_audit = true;
+  if (job.serviceDate) args.p_service_date = job.serviceDate;
   return args;
 }
 

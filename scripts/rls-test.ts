@@ -2116,6 +2116,146 @@ async function main() {
   assert(storedEnd.rows[0].end_at.startsWith("2026-12-11 17:00:00"), `approval did not write the requested end: ${storedEnd.rows[0].end_at}`);
   assert(String(approvedLine?.end_at).includes("17:00:00"), `the feed did not show the approved end: ${approvedLine?.end_at}`);
 
+  await db.exec(readFileSync(resolve(root, "supabase/migrations", "0036_service_day.sql"), "utf8"));
+  const dayWindow = await db.query<{ today: string; yesterday: string; older: string }>(`
+    select (now() at time zone 'America/Toronto')::date::text as today,
+           ((now() at time zone 'America/Toronto')::date - 1)::text as yesterday,
+           ((now() at time zone 'America/Toronto')::date - 2)::text as older
+  `);
+  const serviceToday = dayWindow.rows[0].today;
+  const serviceYesterday = dayWindow.rows[0].yesterday;
+  const serviceOlder = dayWindow.rows[0].older;
+  const atToronto = (day: string, hhmm: string) => `(('${day}'::date + time '${hhmm}') at time zone 'America/Toronto')`;
+  await db.exec(`
+    update public.people set mode = 'live' where id in ('${ADMIN}', '${TECH}');
+    update public.service_sessions
+      set status = 'voided'
+      where person_id = '${TECH}'
+        and status = 'open'
+        and site_id in ('${uoft.rows[0].id}', '${practiceUoft.rows[0].id}', '${sinai}');
+  `);
+
+  const defs = await db.query<{ name: string; def: string }>(`
+    select p.proname as name, pg_get_functiondef(p.oid) as def
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname in ('start_session', 'complete_session', 'decide_correction')
+  `);
+  const defOf = (name: string) => defs.rows.find((row) => row.name === name)?.def ?? "";
+  assert(defOf("start_session").includes("accepted_service_date"), "start does not keep the chosen service day");
+  assert(defOf("start_session").includes("i.status is distinct from 'retired'"), "a new start shows retired steps");
+  assert(!defOf("start_session").includes("photo_audit") && !defOf("start_session").includes("kc_confirmations"), "start_session mentions a table the live database does not have");
+  assert(!defOf("complete_session").includes("service_date ="), "completing a visit rewrites service_date");
+  assert(!defOf("complete_session").includes("photo_audit") && !defOf("complete_session").includes("kc_confirmations"), "complete_session mentions a table the live database does not have");
+  assert(!defOf("decide_correction").includes("service_date"), "a time correction rewrites service_date");
+  assert(defOf("decide_correction").includes("no new start or end time"), "a blank correction is no longer rejected");
+  assert(defOf("decide_correction").includes("does not change the visit times"), "an unchanged correction is no longer rejected");
+  assert(defOf("decide_correction").includes("must be after the start time"), "a backwards correction is no longer rejected");
+  const startArgs = await db.query<{ args: string }>(
+    "select pg_get_function_identity_arguments(oid) as args from pg_proc where proname = 'start_session'",
+  );
+  assert(startArgs.rows.length === 1 && startArgs.rows[0].args.endsWith("p_service_date date"), `start_session was left overloaded: ${startArgs.rows.map((row) => row.args).join(" | ")}`);
+
+  const closedKey = crypto.randomUUID();
+  const closed = await asUser<{ id: string }>(
+    ADMIN,
+    `select (public.save_site_closure(null, '${uoft.rows[0].id}', '${serviceYesterday}'::date, '${serviceYesterday}'::date, 'Holiday', '${closedKey}'::uuid)->>'id') as id`,
+  );
+  assert(
+    await errorIncludes(
+      TECH,
+      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceYesterday}'::date)`,
+      "Building closed",
+    ),
+    "a closed service day was started",
+  );
+  await asUser(ADMIN, `select public.remove_site_closure('${closed.rows[0].id}')`);
+
+  assert(
+    await errorIncludes(
+      TECH,
+      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceOlder}'::date)`,
+      "today or yesterday",
+    ),
+    "a service day older than yesterday was saved",
+  );
+  assert(
+    await errorIncludes(
+      TECH,
+      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, ('${serviceToday}'::date + 1))`,
+      "today or yesterday",
+    ),
+    "a future service day was saved",
+  );
+
+  const imranVisit = "c1111111-1111-4111-8111-111111111111";
+  await asUser(
+    TECH,
+    `select public.start_session('${imranVisit}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceYesterday}'::date)`,
+  );
+  await db.exec(`update public.service_sessions set checklist_snapshot = '{"sections":[]}'::jsonb where id = '${imranVisit}'`);
+  await asUser(TECH, `select public.complete_session('${imranVisit}', ${atToronto(serviceToday, "01:15")}, null)`);
+  const imran = await db.query<{ service_date: string; start_local: string; end_local: string }>(`
+    select service_date::text as service_date,
+           to_char(start_at at time zone 'America/Toronto', 'YYYY-MM-DD HH24:MI') as start_local,
+           to_char(end_at at time zone 'America/Toronto', 'YYYY-MM-DD HH24:MI') as end_local
+    from public.service_sessions
+    where id = '${imranVisit}'
+  `);
+  assert(imran.rows[0].service_date === serviceYesterday, `service day followed the clock: ${imran.rows[0].service_date}`);
+  assert(imran.rows[0].start_local === `${serviceToday} 00:30`, `start time moved: ${imran.rows[0].start_local}`);
+  assert(imran.rows[0].end_local === `${serviceToday} 01:15`, `end time moved: ${imran.rows[0].end_local}`);
+
+  const corrId = "c2222222-2222-4222-8222-222222222222";
+  await db.exec(`
+    insert into public.time_corrections (id, session_id, requested_by, reason, requested_start, requested_end, status)
+    values (
+      '${corrId}',
+      '${imranVisit}',
+      '${TECH}',
+      'clock only',
+      ${atToronto(serviceToday, "00:45")},
+      ${atToronto(serviceToday, "01:15")},
+      'pending'
+    )
+  `);
+  await asUser(ADMIN, `select public.decide_correction('${corrId}', true, 'ok')`);
+  const corrected = await db.query<{ service_date: string; start_local: string }>(`
+    select service_date::text as service_date,
+           to_char(start_at at time zone 'America/Toronto', 'YYYY-MM-DD HH24:MI') as start_local
+    from public.service_sessions
+    where id = '${imranVisit}'
+  `);
+  assert(corrected.rows[0].service_date === serviceYesterday, `correction moved the service day to ${corrected.rows[0].service_date}`);
+  assert(corrected.rows[0].start_local === `${serviceToday} 00:45`, `correction did not keep the new clock: ${corrected.rows[0].start_local}`);
+
+  const plainVisit = "c3333333-3333-4333-8333-333333333333";
+  await asUser(TECH, `select public.start_session('${plainVisit}'::uuid, '${sinai}'::uuid, ${atToronto(serviceToday, "09:00")})`);
+  const plain = await db.query<{ service_date: string }>(`select service_date::text as service_date from public.service_sessions where id = '${plainVisit}'`);
+  assert(plain.rows[0].service_date === serviceToday, `an omitted service day was not today: ${plain.rows[0].service_date}`);
+
+  await db.exec(`update public.people set mode = 'practice' where id = '${TECH}'`);
+  const practiceVisit = "c4444444-4444-4444-8444-444444444444";
+  await asUser(
+    TECH,
+    `select public.start_session('${practiceVisit}'::uuid, '${practiceUoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceYesterday}'::date)`,
+  );
+  await db.exec(`update public.service_sessions set checklist_snapshot = '{"sections":[]}'::jsonb where id = '${practiceVisit}'`);
+  await asUser(TECH, `select public.complete_session('${practiceVisit}', ${atToronto(serviceToday, "01:15")}, null)`);
+  const practiceSaved = await db.query<{ service_date: string; sandbox: boolean; start_local: string; end_local: string }>(`
+    select service_date::text as service_date,
+           is_sandbox as sandbox,
+           to_char(start_at at time zone 'America/Toronto', 'YYYY-MM-DD HH24:MI') as start_local,
+           to_char(end_at at time zone 'America/Toronto', 'YYYY-MM-DD HH24:MI') as end_local
+    from public.service_sessions
+    where id = '${practiceVisit}'
+  `);
+  assert(practiceSaved.rows[0].sandbox === true, "practice visit was saved as live");
+  assert(practiceSaved.rows[0].service_date === serviceYesterday, `practice service day followed the clock: ${practiceSaved.rows[0].service_date}`);
+  assert(practiceSaved.rows[0].start_local === `${serviceToday} 00:30` && practiceSaved.rows[0].end_local === `${serviceToday} 01:15`, "practice clocks were rewritten");
+  await db.exec(`update public.people set mode = 'live' where id = '${TECH}'`);
+
   console.log("RLS checks passed");
   await db.close();
 }

@@ -130,3 +130,51 @@ export function formatPlanDay(isoDate: string): string {
     timeZone: "UTC",
   }).format(date);
 }
+
+export type ServiceDayChoice = { date: string; label: string };
+
+/** "Thu Dec 17". Short weekday, short month, day of month, no comma. */
+export function formatServiceDayLabel(isoDate: string): string {
+  const date = new Date(`${isoDate}T12:00:00Z`);
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(date);
+  return `${format({ weekday: "short" })} ${format({ month: "short" })} ${format({ day: "numeric" })}`;
+}
+
+/** The only service days a tech can work: yesterday and today, Toronto calendar dates. */
+export function serviceDayChoices(today: string): { previous: ServiceDayChoice; current: ServiceDayChoice } {
+  const previous = addDays(today, -1);
+  return {
+    previous: { date: previous, label: formatServiceDayLabel(previous) },
+    current: { date: today, label: formatServiceDayLabel(today) },
+  };
+}
+
+/** Yesterday or today. Anything else, including a blank, is rejected. */
+export function acceptedServiceDate(today: string, requested: string | null | undefined): string | null {
+  if (!requested) return null;
+  const choices = serviceDayChoices(today);
+  if (requested === choices.previous.date || requested === choices.current.date) return requested;
+  return null;
+}
+
+/** Default is today. A picked date sticks only while it is still yesterday or today. */
+export function selectedServiceDate(today: string, picked: string | null): string {
+  return acceptedServiceDate(today, picked) ?? today;
+}
+
+/**
+ * How a site appears on one service day. Live and practice use the same rule.
+ * A closure hides the start button. A day off the cadence is omitted.
+ */
+export function listedOnServiceDay(
+  site: PlanSite,
+  date: string,
+  shows: ShowDay[],
+  closures: ClosureSpan[],
+): "visit" | "closed" | "off" {
+  if (closureFor(closures, site.id, date)) return "closed";
+  if (!site.active) return "off";
+  if (isServiceDay(site.cadence, weekdayOf(date), showScheduledOn(shows, site.id, date))) return "visit";
+  return "off";
+}

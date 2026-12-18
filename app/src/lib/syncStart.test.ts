@@ -6,7 +6,13 @@ describe("atomic photo start", () => {
 
   it("asks for the photo rule in the start call and does not make a second call", () => {
     expect(startRequest({ ...job })).not.toHaveProperty("p_photo_audit");
+    expect(startRequest({ ...job })).not.toHaveProperty("p_service_date");
     expect(startRequest({ ...job, photoAudit: true }).p_photo_audit).toBe(true);
+    expect(startRequest({ ...job, serviceDate: "2026-12-17", photoAudit: true })).toMatchObject({
+      p_start: "2026-11-08T15:00:00Z",
+      p_service_date: "2026-12-17",
+      p_photo_audit: true,
+    });
   });
 
   it("falls back only when the photo argument is missing from start_session", () => {
@@ -16,8 +22,9 @@ describe("atomic photo start", () => {
     expect(photoAuditArgMissing({ message: "Not allowed." })).toBe(false);
     expect(photoAuditArgMissing({ message: "Failed to fetch" })).toBe(false);
     expect(photoAuditArgMissing({ code: "42501", message: "permission denied for function start_session" })).toBe(false);
-    const args = startRequest({ ...job, photoAudit: true });
+    const args = startRequest({ ...job, photoAudit: true, serviceDate: "2026-12-17" });
     expect(withoutPhotoArg(args)).not.toHaveProperty("p_photo_audit");
+    expect(withoutPhotoArg(args)).toMatchObject({ p_service_date: "2026-12-17" });
   });
 
   it("rejects a start that came back without a checklist snapshot", () => {

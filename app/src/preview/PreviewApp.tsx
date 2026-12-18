@@ -408,14 +408,25 @@ function AdminLook({ mode, startOpen = "" }: { mode: "live" | "practice"; startO
 }
 
 function HomePracticeLook() {
+  const [selected, setSelected] = useState("2026-12-18");
   return (
     <PreviewChrome mode="practice" tab="Today">
       <TodayView
-        dateLabel="Tue, Dec 1"
-        outstanding={[
-          { siteId: "ps", shortName: "PRACTICE Sinai", name: "Mount Sinai Hospital", action: "Start visit", detail: "Due today" },
-          { siteId: "pu", shortName: "PRACTICE UofT", name: "UofT Sidney Smith", action: "Start visit", detail: "Due today" },
-        ]}
+        dateLabel="Fri Dec 18"
+        serviceDays={{
+          previous: { date: "2026-12-17", label: "Thu Dec 17" },
+          current: { date: "2026-12-18", label: "Fri Dec 18" },
+          selected,
+          onSelect: setSelected,
+        }}
+        outstanding={
+          selected === "2026-12-17"
+            ? [
+                { siteId: "ps", shortName: "PRACTICE Sinai", name: "Mount Sinai Hospital", action: "Start visit", detail: "Due today" },
+                { siteId: "pu", shortName: "PRACTICE UofT", name: "UofT Sidney Smith", action: "Start visit", detail: "Due today" },
+              ]
+            : [{ siteId: "ps", shortName: "PRACTICE Sinai", name: "Mount Sinai Hospital", action: "Start visit", detail: "Due today" }]
+        }
         doneToday={[]}
         stockFlags={0}
         coverageOpen={0}
@@ -437,13 +448,22 @@ function SwitchLook() {
 }
 
 function HomeLook({ screen }: { screen: string }) {
-  const sinai = { siteId: "sinai", shortName: "Sinai", name: "Mount Sinai Hospital", action: "Start visit", detail: "Due today" };
-  const uoft = { siteId: "uoft", shortName: "UofT", name: "UofT Sidney Smith", action: "Continue visit", detail: "Resume this visit." };
-  const outstanding = screen === "home-none" ? [] : screen === "home-two" ? [sinai, uoft] : [sinai];
+  const [selected, setSelected] = useState("2026-12-18");
+  const sinai = { siteId: "sinai", shortName: "Sinai", name: "Mount Sinai Hospital", action: "Start visit" as const, detail: "Due today" };
+  const uoft = { siteId: "uoft", shortName: "UofT", name: "UofT Sidney Smith", action: "Continue visit" as const, detail: "Resume this visit." };
+  const friday = [sinai];
+  const thursday = [sinai, { ...uoft, action: "Start visit" as const, detail: "Due today" }];
+  const outstanding = screen === "home-none" ? [] : screen === "home-two" ? [sinai, uoft] : selected === "2026-12-17" ? thursday : friday;
   return (
     <>
       <TodayView
-        dateLabel="Mon, Nov 16"
+        dateLabel="Fri Dec 18"
+        serviceDays={{
+          previous: { date: "2026-12-17", label: "Thu Dec 17" },
+          current: { date: "2026-12-18", label: "Fri Dec 18" },
+          selected,
+          onSelect: setSelected,
+        }}
         outstanding={outstanding}
         doneToday={[]}
         stockFlags={screen === "home-one" ? 2 : 0}

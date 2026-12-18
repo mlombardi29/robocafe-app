@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadRecentSessions, loadShowDays, loadSiteClosures, loadSites, toClosureSpans, type LocalVisit } from "../data";
@@ -14,11 +15,15 @@ import { CLOSURES_KEY, SITES_KEY } from "../lib/queryKeys";
 import {
   formatPlanDay,
   isServiceDay,
+  listedOnServiceDay,
   nextServiceShifts,
   outstandingVisits,
+  selectedServiceDate,
+  serviceDayChoices,
   showScheduledOn,
   weekdayOf,
   type PlanSite,
+  type ServiceDayChoice,
   type ShowDay,
   type TodaySiteState,
 } from "../lib/homePlan";
@@ -29,6 +34,9 @@ import { ErrorText, PageSkeleton, Screen, Title } from "../ui";
 export function HomePage() {
   const { profile } = useAuth();
   const clock = torontoNow();
+  const choices = serviceDayChoices(clock.today);
+  const [picked, setPicked] = useState<string | null>(null);
+  const serviceDate = selectedServiceDate(clock.today, picked);
   const practice = profile ? inPractice(profile.role, profile.mode) : false;
   const sites = useQuery({ queryKey: SITES_KEY, enabled: Boolean(profile), queryFn: loadSites });
   const closuresQuery = useQuery({
@@ -39,7 +47,7 @@ export function HomePage() {
   const showsQuery = useQuery({
     queryKey: ["shows", clock.today],
     enabled: Boolean(profile),
-    queryFn: () => loadShowDays(clock.today),
+    queryFn: () => loadShowDays(addDays(clock.today, -1)),
   });
   const sessions = useQuery({
     queryKey: ["recent", clock.today],
@@ -121,18 +129,27 @@ export function HomePage() {
     const siteSessions = (sessions.data ?? []).filter((row) => row.site_id === site.id);
     const completed = siteSessions.filter((row) => row.status === "completed").map((row) => row.service_date);
     const completedToday = siteSessions
-      .filter((row) => row.status === "completed" && row.service_date === clock.today)
+      .filter((row) => row.status === "completed" && row.service_date === serviceDate)
       .sort((a, b) => String(b.end_at ?? b.submitted_at ?? "").localeCompare(String(a.end_at ?? a.submitted_at ?? "")));
     const completedTodayTime = formatTorontoTime(completedToday[0]?.end_at ?? completedToday[0]?.submitted_at ?? null);
-    const openVisit = siteSessions.find((row) => row.status === "open");
+    const openAny = siteSessions.find((row) => row.status === "open");
+    const dayKind = listedOnServiceDay(
+      { id: site.id, shortName: site.short_name, name: site.name, cadence: site.cadence, active: site.active },
+      serviceDate,
+      shows,
+      closures,
+    );
+    const openForDay = openAny?.service_date === serviceDate ? openAny : undefined;
+    const openVisit = openForDay ?? (openAny && dayKind === "visit" ? openAny : undefined);
     const draft = drafts.data?.[site.id];
-    const draftMatches = Boolean(draft?.sessionId && (!openVisit || openVisit.id === draft.sessionId));
+    const draftOnDay = Boolean(draft?.sessionId) && (draft?.serviceDate === serviceDate || (!draft?.serviceDate && serviceDate === clock.today));
+    const draftMatches = draftOnDay && (!openVisit || openVisit.id === draft?.sessionId);
     const pausedSource = openVisit?.end_at ?? (draftMatches ? draft?.pausedAt : null);
     const pausedTime = pausedSource ? formatTorontoTime(pausedSource) : null;
     const inProgress = Boolean((openVisit && !openVisit.end_at) || (draftMatches && draft?.sessionId && !pausedSource));
-    const incompleteToday = !openVisit && completedToday.length === 0 && siteSessions.some((row) => row.status === "voided" && row.service_date === clock.today);
-    const show = (showsQuery.data ?? []).find((row) => row.site_id === site.id && row.date === clock.today);
-    const todayClosure = closureFor(closures, site.id, clock.today);
+    const incompleteToday = !openVisit && completedToday.length === 0 && siteSessions.some((row) => row.status === "voided" && row.service_date === serviceDate);
+    const show = (showsQuery.data ?? []).find((row) => row.site_id === site.id && row.date === serviceDate);
+    const todayClosure = dayKind === "closed" ? closureFor(closures, site.id, serviceDate) : null;
     if (todayClosure) {
       closedToday.push({
         siteId: site.id,
@@ -141,7 +158,7 @@ export function HomePage() {
         detail: closedVisitLabel(todayClosure.note),
       });
     }
-    const previous = previousOpenDate(clock.today, (date) => {
+    const previous = previousOpenDate(serviceDate, (date) => {
       if (closureFor(closures, site.id, date)) return false;
       return isServiceDay(site.cadence, weekdayOf(date), showScheduledOn(shows, site.id, date));
     });
@@ -151,11 +168,11 @@ export function HomePage() {
       softPreferBefore: site.soft_prefer_before,
       softPreferAfter: site.soft_prefer_after,
       active: site.active,
-      weekday: clock.weekday,
+      weekday: weekdayOf(serviceDate),
       nowMinutes: clock.nowMinutes,
       showStartMinutes: parseClock(show?.show_start_time ?? null),
       showStatus: show?.status ?? null,
-      startedToday: siteSessions.some((row) => row.service_date === clock.today && row.start_at),
+      startedToday: siteSessions.some((row) => row.service_date === serviceDate && row.start_at),
       completedDates: completed,
       previousServiceDate: previous,
       buildingClosed: Boolean(todayClosure),
@@ -193,10 +210,16 @@ export function HomePage() {
   const nextShifts = nextServiceShifts(planSites, clock.today, shows, 21, closures);
   const stockFlags = counts?.serviceFlags ?? 0;
   const coverageOpen = board.data?.coverageMissing ? 0 : (counts?.coverageNeeded ?? 0);
+  const viewingCurrent = serviceDate === clock.today;
+  const dayLabel = (serviceDate === choices.previous.date ? choices.previous : choices.current).label;
 
   return (
     <TodayView
       dateLabel={formatPlanDay(clock.today)}
+      serviceDays={{ previous: choices.previous, current: choices.current, selected: serviceDate, onSelect: setPicked }}
+      finishedTitle={viewingCurrent ? undefined : `You're done for ${dayLabel}`}
+      idleTitle={viewingCurrent ? undefined : `Nothing scheduled for ${dayLabel}`}
+      donePrefix={viewingCurrent ? undefined : `Done ${dayLabel}`}
       loading={sites.isLoading}
       empty={!sites.isLoading && visible.length === 0}
       error={error}
@@ -214,6 +237,10 @@ export function HomePage() {
 
 export function TodayView({
   dateLabel,
+  serviceDays,
+  finishedTitle,
+  idleTitle,
+  donePrefix,
   loading,
   empty,
   error,
@@ -227,6 +254,15 @@ export function TodayView({
   showNext,
 }: {
   dateLabel: string;
+  serviceDays?: {
+    previous: ServiceDayChoice;
+    current: ServiceDayChoice;
+    selected: string;
+    onSelect: (date: string) => void;
+  };
+  finishedTitle?: string;
+  idleTitle?: string;
+  donePrefix?: string;
   loading?: boolean;
   empty?: boolean;
   error?: string;
@@ -241,7 +277,25 @@ export function TodayView({
 }) {
   return (
     <Screen>
-      <Title sub={dateLabel}>Today</Title>
+      <Title sub={serviceDays ? undefined : dateLabel}>Today</Title>
+      {serviceDays ? (
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 ring-1 ring-[var(--line)]" role="group" aria-label="Service day">
+          {[serviceDays.previous, serviceDays.current].map((choice) => {
+            const selected = serviceDays.selected === choice.date;
+            return (
+              <button
+                key={choice.date}
+                type="button"
+                className={`min-h-11 rounded-xl px-2 text-base font-semibold whitespace-nowrap ${selected ? "bg-[var(--accent)] text-white" : "text-[var(--ink)]"}`}
+                aria-pressed={selected}
+                onClick={() => serviceDays.onSelect(choice.date)}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {loading ? <PageSkeleton /> : null}
       {empty ? <p className="text-stone-600">No sites for this mode yet.</p> : null}
       {closedToday.length > 0 ? (
@@ -260,7 +314,7 @@ export function TodayView({
           {outstanding.map((visit) => {
             const extra = extras?.get(visit.siteId);
             return (
-              <Link key={visit.siteId} to={`/service/${visit.siteId}`} className="block rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-5 shadow-sm ring-1 ring-black/5">
+              <Link key={visit.siteId} to={serviceDays ? `/service/${visit.siteId}?day=${serviceDays.selected}` : `/service/${visit.siteId}`} className="block rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-5 shadow-sm ring-1 ring-black/5">
                 <p className="text-sm font-semibold uppercase tracking-wide text-[var(--accent)]">{visit.action}</p>
                 <h2 className="mt-1 text-3xl font-semibold tracking-tight">{visit.shortName}</h2>
                 <p className="text-base text-stone-600">{visit.name}</p>
@@ -281,7 +335,7 @@ export function TodayView({
       ) : !loading && !empty ? (
         <section className="rounded-3xl border-l-4 border-l-[var(--accent)] bg-white p-5 shadow-sm ring-1 ring-black/5">
           {closedToday.length === 0 ? (
-            <h2 className="text-2xl font-semibold tracking-tight">{doneToday.length > 0 ? "You're done for today" : "Nothing scheduled today"}</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">{doneToday.length > 0 ? (finishedTitle ?? "You're done for today") : (idleTitle ?? "Nothing scheduled today")}</h2>
           ) : null}
           {nextShifts.length > 0 ? (
             <>
@@ -304,7 +358,7 @@ export function TodayView({
         </section>
       ) : null}
       {doneToday.length > 0 ? (
-        <p className="mt-4 text-sm font-medium text-stone-600">Done today · {doneToday.join(", ")}</p>
+        <p className="mt-4 text-sm font-medium text-stone-600">{donePrefix ?? "Done today"} · {doneToday.join(", ")}</p>
       ) : null}
       <div className="mt-4 grid gap-2">
         <Link to="/history" className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 text-lg font-semibold shadow-sm ring-1 ring-black/5">
