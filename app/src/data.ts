@@ -47,6 +47,8 @@ export type LocalVisit = {
   milkStartedAt: string | null;
   milkDoneAt: string | null;
   pausedAt?: string | null;
+  /** Service day chosen on Today. Absent on drafts started before that choice existed. */
+  serviceDate?: string | null;
 };
 
 const SITE_SELECT_BASE =

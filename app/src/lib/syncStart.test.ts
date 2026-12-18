@@ -6,7 +6,13 @@ describe("atomic photo start", () => {
 
   it("asks for the photo rule in the start call and does not make a second call", () => {
     expect(startRequest({ ...job })).not.toHaveProperty("p_photo_audit");
+    expect(startRequest({ ...job })).not.toHaveProperty("p_service_date");
     expect(startRequest({ ...job, photoAudit: true }).p_photo_audit).toBe(true);
+    expect(startRequest({ ...job, serviceDate: "2026-12-17", photoAudit: true })).toMatchObject({
+      p_start: "2026-11-08T15:00:00Z",
+      p_service_date: "2026-12-17",
+      p_photo_audit: true,
+    });
   });
 
   it("falls back only when the photo argument is missing from start_session", () => {

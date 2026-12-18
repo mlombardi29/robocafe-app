@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { loadService, type LocalVisit } from "../data";
 import { inPractice } from "../lib/access";
 import { formatTorontoTime, formatWhen, instantOnTorontoDay, torontoNow } from "../lib/dates";
+import { acceptedServiceDate } from "../lib/homePlan";
 import { evaluateDue, softServiceHint } from "../lib/due";
 import { offerFreshStart } from "../lib/freshPractice";
 import { milkCleanRunning, milkStepLocks } from "../lib/milkLock";
@@ -32,6 +33,8 @@ async function sendPendingCompletions(pending: CompletionWrite[], snapshot: Snap
 
 export function ServicePage() {
   const { siteId = "" } = useParams();
+  const [searchParams] = useSearchParams();
+  const requestedDay = searchParams.get("day");
   const navigate = useNavigate();
   const { profile } = useAuth();
   const queryClient = useQueryClient();
@@ -187,12 +190,14 @@ export function ServicePage() {
     clockRef.current = times;
     const sid = visit.sessionId !== undefined ? visit.sessionId : sessionId;
     const completions = sid ? Object.values(next).filter((row) => row.sessionId === sid) : [];
+    const chosenDay = acceptedServiceDate(torontoNow().today, requestedDay);
     await rememberVisit(siteId, {
       sessionId: sid,
       completions,
       milkStartedAt: times.startedAt,
       milkDoneAt: times.doneAt,
       pausedAt: times.pausedAt,
+      serviceDate: chosenDay,
     });
   }
 
@@ -212,12 +217,16 @@ export function ServicePage() {
     }
     const id = crypto.randomUUID();
     const start = at ?? new Date().toISOString();
+    const serviceDate = acceptedServiceDate(torontoNow().today, requestedDay);
+    if (requestedDay && !serviceDate) {
+      throw new Error("That service day is no longer available. Go back and pick today or yesterday.");
+    }
     const kept = rowsForSession(id);
     setRows(kept);
     setSessionId(id);
     setMilkStart(null);
     setMilkDone(null);
-    await enqueue({ kind: "start", id, siteId, start, estimated, photoAudit: true });
+    await enqueue({ kind: "start", id, siteId, start, estimated, photoAudit: true, serviceDate: serviceDate ?? undefined });
     await persist(kept, { sessionId: id, milkStartedAt: null, milkDoneAt: null, pausedAt: null });
     await flushQueue();
     return id;
@@ -359,10 +368,10 @@ export function ServicePage() {
   }
 
   async function startMilk(item: SnapItem) {
-    const id = await ensureSession(false);
     setBusy("milk");
     setError("");
     try {
+      const id = await ensureSession(false);
       const caughtUp = await sendPendingCompletions(
         unsyncedCompletions(query.data?.serverCompletions ?? [], Object.values(rows).filter((row) => row.sessionId === id)),
         snapshot ?? null,
@@ -426,7 +435,12 @@ export function ServicePage() {
     setFreshError("");
     let adopted: string | null = null;
     try {
-      const result = await startFreshPractice(retired, newId, new Date().toISOString());
+      const serviceDate = acceptedServiceDate(torontoNow().today, requestedDay);
+      if (requestedDay && !serviceDate) {
+        setFreshError("That service day is no longer available. Go back and pick today or yesterday.");
+        return;
+      }
+      const result = await startFreshPractice(retired, newId, new Date().toISOString(), serviceDate);
       if (!result.ok || !result.sessionId) {
         setFreshError(result.message || "Could not start a fresh practice visit. This visit was not changed.");
         return;
@@ -437,6 +451,7 @@ export function ServicePage() {
         completions: [],
         milkStartedAt: null,
         milkDoneAt: null,
+        serviceDate: acceptedServiceDate(torontoNow().today, requestedDay),
       });
       setRows({});
       setMilkStart(null);

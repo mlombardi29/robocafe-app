@@ -20,7 +20,7 @@ export type FlushResult = {
 
 export type SyncJob =
   | { kind: "completion"; write: CompletionWrite; stepKey: string }
-  | { kind: "start"; id: string; siteId: string; start: string; estimated: boolean; photoAudit?: boolean }
+  | { kind: "start"; id: string; siteId: string; start: string; estimated: boolean; photoAudit?: boolean; serviceDate?: string }
   | { kind: "end"; id: string; end: string }
   | { kind: "milk"; id: string; action: "start" | "done"; reason: string | null }
   | { kind: "complete"; id: string; end: string | null; estimate: string | null };
@@ -82,11 +82,21 @@ export type FreshStartResult = {
 };
 
 /** Sync first. On success, set the old practice visit aside and drop only its queued saves. */
-export function startFreshPractice(retiredId: string, newId: string, start: string): Promise<FreshStartResult> {
-  return exclusive(() => runFreshPractice(retiredId, newId, start));
+export function startFreshPractice(
+  retiredId: string,
+  newId: string,
+  start: string,
+  serviceDate?: string | null,
+): Promise<FreshStartResult> {
+  return exclusive(() => runFreshPractice(retiredId, newId, start, serviceDate));
 }
 
-async function runFreshPractice(retiredId: string, newId: string, start: string): Promise<FreshStartResult> {
+async function runFreshPractice(
+  retiredId: string,
+  newId: string,
+  start: string,
+  serviceDate?: string | null,
+): Promise<FreshStartResult> {
   const online = typeof navigator === "undefined" ? true : navigator.onLine;
   if (!online) {
     return { ok: false, message: assessFreshStart(false, false, 0).message, sessionId: null };
@@ -103,11 +113,12 @@ async function runFreshPractice(retiredId: string, newId: string, start: string)
     if (!gate.proceed) return { ok: false, message: gate.message, sessionId: null };
   }
 
-  const { data, error } = await supabase.rpc("start_fresh_practice", {
-    p_session: retiredId,
-    p_new_id: newId,
-    p_start: start,
-  });
+  const { data, error } = await supabase.rpc(
+    "start_fresh_practice",
+    serviceDate
+      ? { p_session: retiredId, p_new_id: newId, p_start: start, p_service_date: serviceDate }
+      : { p_session: retiredId, p_new_id: newId, p_start: start },
+  );
   if (error) {
     return { ok: false, message: freshStartErrorMessage(error.message, error.code), sessionId: null };
   }
