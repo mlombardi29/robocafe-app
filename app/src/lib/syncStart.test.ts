@@ -22,8 +22,9 @@ describe("atomic photo start", () => {
     expect(photoAuditArgMissing({ message: "Not allowed." })).toBe(false);
     expect(photoAuditArgMissing({ message: "Failed to fetch" })).toBe(false);
     expect(photoAuditArgMissing({ code: "42501", message: "permission denied for function start_session" })).toBe(false);
-    const args = startRequest({ ...job, photoAudit: true });
+    const args = startRequest({ ...job, photoAudit: true, serviceDate: "2026-12-17" });
     expect(withoutPhotoArg(args)).not.toHaveProperty("p_photo_audit");
+    expect(withoutPhotoArg(args)).toMatchObject({ p_service_date: "2026-12-17" });
   });
 
   it("rejects a start that came back without a checklist snapshot", () => {

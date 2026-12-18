@@ -9,7 +9,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run && tsx ../scripts/rls-test.ts",
+    "test": "vitest run && tsx ../scripts/rls-test.ts && tsx ../scripts/verify-0036-live-shape.ts",
     "gen:seed": "tsx ../scripts/gen-seed.ts",
     "gen:servicing-docs": "tsx ../scripts/gen-servicing-docs.ts"
   },

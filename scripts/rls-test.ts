@@ -2145,8 +2145,17 @@ async function main() {
   const defOf = (name: string) => defs.rows.find((row) => row.name === name)?.def ?? "";
   assert(defOf("start_session").includes("accepted_service_date"), "start does not keep the chosen service day");
   assert(defOf("start_session").includes("i.status is distinct from 'retired'"), "a new start shows retired steps");
+  assert(!defOf("start_session").includes("photo_audit") && !defOf("start_session").includes("kc_confirmations"), "start_session mentions a table the live database does not have");
   assert(!defOf("complete_session").includes("service_date ="), "completing a visit rewrites service_date");
+  assert(!defOf("complete_session").includes("photo_audit") && !defOf("complete_session").includes("kc_confirmations"), "complete_session mentions a table the live database does not have");
   assert(!defOf("decide_correction").includes("service_date"), "a time correction rewrites service_date");
+  assert(defOf("decide_correction").includes("no new start or end time"), "a blank correction is no longer rejected");
+  assert(defOf("decide_correction").includes("does not change the visit times"), "an unchanged correction is no longer rejected");
+  assert(defOf("decide_correction").includes("must be after the start time"), "a backwards correction is no longer rejected");
+  const startArgs = await db.query<{ args: string }>(
+    "select pg_get_function_identity_arguments(oid) as args from pg_proc where proname = 'start_session'",
+  );
+  assert(startArgs.rows.length === 1 && startArgs.rows[0].args.endsWith("p_service_date date"), `start_session was left overloaded: ${startArgs.rows.map((row) => row.args).join(" | ")}`);
 
   const closedKey = crypto.randomUUID();
   const closed = await asUser<{ id: string }>(
@@ -2156,7 +2165,7 @@ async function main() {
   assert(
     await errorIncludes(
       TECH,
-      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, null, '${serviceYesterday}'::date)`,
+      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceYesterday}'::date)`,
       "Building closed",
     ),
     "a closed service day was started",
@@ -2166,7 +2175,7 @@ async function main() {
   assert(
     await errorIncludes(
       TECH,
-      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, null, '${serviceOlder}'::date)`,
+      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceOlder}'::date)`,
       "today or yesterday",
     ),
     "a service day older than yesterday was saved",
@@ -2174,7 +2183,7 @@ async function main() {
   assert(
     await errorIncludes(
       TECH,
-      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, null, ('${serviceToday}'::date + 1))`,
+      `select public.start_session('${crypto.randomUUID()}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, ('${serviceToday}'::date + 1))`,
       "today or yesterday",
     ),
     "a future service day was saved",
@@ -2183,7 +2192,7 @@ async function main() {
   const imranVisit = "c1111111-1111-4111-8111-111111111111";
   await asUser(
     TECH,
-    `select public.start_session('${imranVisit}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, null, '${serviceYesterday}'::date)`,
+    `select public.start_session('${imranVisit}'::uuid, '${uoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceYesterday}'::date)`,
   );
   await db.exec(`update public.service_sessions set checklist_snapshot = '{"sections":[]}'::jsonb where id = '${imranVisit}'`);
   await asUser(TECH, `select public.complete_session('${imranVisit}', ${atToronto(serviceToday, "01:15")}, null)`);
@@ -2230,7 +2239,7 @@ async function main() {
   const practiceVisit = "c4444444-4444-4444-8444-444444444444";
   await asUser(
     TECH,
-    `select public.start_session('${practiceVisit}'::uuid, '${practiceUoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, null, '${serviceYesterday}'::date)`,
+    `select public.start_session('${practiceVisit}'::uuid, '${practiceUoft.rows[0].id}'::uuid, ${atToronto(serviceToday, "00:30")}, false, '${serviceYesterday}'::date)`,
   );
   await db.exec(`update public.service_sessions set checklist_snapshot = '{"sections":[]}'::jsonb where id = '${practiceVisit}'`);
   await asUser(TECH, `select public.complete_session('${practiceVisit}', ${atToronto(serviceToday, "01:15")}, null)`);
