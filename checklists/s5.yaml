@@ -91,10 +91,16 @@ sections:
         required: true
         details: "RBC / PRACTICE RBC only. Grey water collects in a container underneath the kiosk with a coiled hose (not a fixed direct drain into plumbing).\n1. Uncoil the hose and position the end near the ground drain.\n2. Turn the handle/clasp so the container drains through the hose into that drain.\n3. Turn the clasp back to perpendicular (closed) BEFORE you bring the hose in, and coil the hose back up.\n\nAdditional info\nIf the clasp stays open, the next drink's grey water floods inside the kiosk."
       - key: syrup
-        title: Syrup cleaning and top-ups
-        cadence: every_visit
+        title: Syrup cleaning
+        cadence: every_n_days
+        days: 2
         required: true
         details: "1. Open the syrup drawer.\n2. Press Clean.\n3. Follow the prompts on the syrup containers.\n4. At the final tube refill, when syrup is visible from all spouts, press OK so it does not keep pouring.\n5. Wipe the bottles with hot water.\n6. Push the nozzles at the end of the tubes fully down so they reach deep into the liquid, not just the surface.\n7. Caps tight on top.\n8. Run a pipe cleaner through the syrup nozzles so they don't clog.\n\nAdditional info\nAt UofT (2.2), move the cup holder out of the way. At Sinai (3.5) and RBC (S5), park the robotic arm out of the way."
+      - key: syrup_topups
+        title: Syrup top-ups
+        cadence: every_visit
+        required: true
+        details: "1. Check syrup bottle levels and top up as needed.\n2. Push the nozzles at the end of the tubes fully down so they reach deep into the liquid, not just the surface.\n3. Make sure caps are tight on top."
       - key: powder_clean
         title: Clean the powder nozzles
         cadence: every_visit

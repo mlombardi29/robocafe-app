@@ -86,10 +86,16 @@ sections:
         required: true
         details: "Don't touch the tubes."
       - key: syrup
-        title: Syrup cleaning and top-ups
-        cadence: every_visit
+        title: Syrup cleaning
+        cadence: every_n_days
+        days: 2
         required: true
         details: "1. Open the syrup drawer.\n2. Press Clean.\n3. Follow the prompts on the syrup screen.\n4. Use scalding hot water for cleaning.\n5. At the final tube refill, when syrup is visible from all spouts, press OK so it does not keep pouring.\n6. Wipe the bottles with hot water.\n7. Push the nozzles at the end of the tubes fully down so they reach deep into the liquid, not just the surface.\n8. Caps tight on top.\n9. Run a pipe cleaner through the syrup nozzles so they don't clog.\n\nAdditional info\nAt UofT (2.2), move the cup holder out of the way. At Sinai (3.5) and RBC (S5), park the robotic arm out of the way."
+      - key: syrup_topups
+        title: Syrup top-ups
+        cadence: every_visit
+        required: true
+        details: "1. Check syrup bottle levels and top up as needed.\n2. Push the nozzles at the end of the tubes fully down so they reach deep into the liquid, not just the surface.\n3. Make sure caps are tight on top."
       - key: powder_clean
         title: Clean the powder nozzles
         cadence: every_visit
