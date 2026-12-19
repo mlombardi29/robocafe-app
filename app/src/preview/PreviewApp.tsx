@@ -21,8 +21,16 @@ import {
   type ReviewPerson,
   type ReviewVisit,
 } from "../lib/payReview";
-import { LowOutListView, ReorderBanner, StockGlanceView, WarehouseListView } from "../screens/stockViews";
 import { toWarehouseRow } from "../lib/stockGlance";
+import {
+  DUPONT_WAREHOUSE_TITLE,
+  FLAG_KIOSK_HEADING,
+  FLAG_KIOSK_SUB,
+  KIOSK_STOCK_TITLE,
+  dupontWarehouseSubtitle,
+  kioskStockSubtitle,
+} from "../lib/stockNav";
+import { LowOutListView, ReorderBanner, StockGlanceView, StockTabs, WarehouseListView } from "../screens/stockViews";
 import { PreviewTabs } from "../navIcons";
 import { ModeSwitchView } from "../modeSwitch";
 import { BackLink, Button, Card, CheckItem, Field, FreshPracticeDialog, MilkStepCard, PinPad, PracticeBanner, Screen, Title, inputClass } from "../ui";
@@ -719,8 +727,8 @@ function demoRows() {
 function StockTechLook() {
   return (
     <Screen>
-      <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
-      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
+      <StockTabs current="kiosk" />
+      <Title sub={kioskStockSubtitle(false)}>{KIOSK_STOCK_TITLE}</Title>
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
@@ -737,9 +745,9 @@ function StockAdminLook() {
   const rows = demoRows().filter((row) => row.reorder);
   return (
     <Screen>
-      <Title sub="Dupont counts first. A kiosk line is low, out, or OK.">Stock</Title>
+      <StockTabs current="kiosk" />
+      <Title sub={kioskStockSubtitle(false)}>{KIOSK_STOCK_TITLE}</Title>
       <ReorderBanner items={rows.map((row) => ({ id: row.skuId, name: row.name, amount: row.amount }))} />
-      <WarehouseListView rows={demoRows()} orders={[{ id: "oat-order", skuId: "oat", qtyBase: 6 }]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
       <StockGlanceView
         locations={[
           { id: "sinai", name: "Sinai", status: "out" },
@@ -755,9 +763,9 @@ function StockAdminLook() {
 function DupontLook() {
   return (
     <Screen>
-      <BackLink to="/inventory">Stock</BackLink>
-      <Title sub="On hand is the count at Dupont. An order on the way does not change it.">Dupont</Title>
-      <WarehouseListView rows={demoRows()} orders={[]} ordersOff={false} busyId="" onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
+      <StockTabs current="dupont" />
+      <Title sub={dupontWarehouseSubtitle(false)}>{DUPONT_WAREHOUSE_TITLE}</Title>
+      <WarehouseListView rows={demoRows()} orders={[{ id: "oat-order", skuId: "oat", qtyBase: 6 }]} ordersOff={false} busyId="" canManageOrders={false} onAction={async () => undefined} onReceive={async () => undefined} onCancel={async () => undefined} />
       <PreviewTabs active="Stock" />
     </Screen>
   );
@@ -766,8 +774,9 @@ function DupontLook() {
 function LowOutLook() {
   return (
     <Screen>
-      <BackLink to="/inventory">Stock</BackLink>
-      <Title sub="Every item flagged low or out. Status only.">Low or out</Title>
+      <StockTabs current="kiosk" />
+      <BackLink to="/inventory">Kiosk stock</BackLink>
+      <Title sub="Every kiosk item flagged low or out. Status only.">Low or out</Title>
       <LowOutListView
         rows={[
           { id: "1", place: "Sinai", item: "Oat milk", status: "out" },
@@ -782,11 +791,12 @@ function LowOutLook() {
 function FlagLook() {
   return (
     <Screen>
-      <Title>Stock</Title>
+      <StockTabs current="kiosk" />
+      <Title sub={kioskStockSubtitle(false)}>{KIOSK_STOCK_TITLE}</Title>
       <Card>
-        <h2 className="text-lg font-semibold">Flag an item</h2>
-        <p className="mt-1 text-sm text-stone-600">Pick a location, pick an item, then mark it.</p>
-        <Field label="Location">
+        <h2 className="text-lg font-semibold">{FLAG_KIOSK_HEADING}</h2>
+        <p className="mt-1 text-sm text-stone-600">{FLAG_KIOSK_SUB}</p>
+        <Field label="Kiosk">
           <select className={inputClass} defaultValue="sinai"><option>Sinai</option></select>
         </Field>
         <p className="mb-2 text-sm font-medium text-stone-600">Item</p>

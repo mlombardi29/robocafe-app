@@ -13,6 +13,7 @@ import { createPendingGate, runPending } from "../lib/pendingAction";
 import { dupontGuidance, kcInstruction, kcLines, shotsForLabels } from "../lib/opsRules";
 import { compressPhoto } from "../lib/photoFile";
 import { supabase } from "../lib/supabase";
+import { FLAG_KIOSK_HEADING, FLAG_KIOSK_SUB } from "../lib/stockNav";
 import { BackLink, Button, Card, ErrorText, Field, Screen, Title, inputClass } from "../ui";
 import { SkuPickList } from "./SkuPickList";
 
@@ -359,9 +360,9 @@ export function FlagStockPanel() {
   const visibleSkus = (skus.data ?? []).filter((sku) => sku.is_sandbox === practice);
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Flag an item</h2>
-      <p className="mt-1 text-sm text-stone-600">Pick a location, pick an item, then mark it.</p>
-      <Field label="Location">
+      <h2 className="text-lg font-semibold">{FLAG_KIOSK_HEADING}</h2>
+      <p className="mt-1 text-sm text-stone-600">{FLAG_KIOSK_SUB}</p>
+      <Field label="Kiosk">
         <select className={inputClass} value={siteId} onChange={(event) => setSiteId(event.target.value)}>
           <option value="">Choose</option>
           {visibleSites.map((site) => <option key={site.id} value={site.id}>{site.short_name}</option>)}

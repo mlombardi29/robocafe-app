@@ -8,10 +8,17 @@ import { NOT_TURNED_ON, missingRelation, turnedOff } from "../lib/rpcError";
 import { settleStockWrite } from "../lib/stockWrite";
 import { PACKS_KEY, SKUS_KEY, SITES_KEY } from "../lib/queryKeys";
 import { dupontOnHand, isDupontStock, locationStockStatus, toWarehouseRow, type WarehouseRow } from "../lib/stockGlance";
+import {
+  DUPONT_WAREHOUSE_TITLE,
+  KIOSK_STOCK_TITLE,
+  canManageWarehouseOrders,
+  dupontWarehouseSubtitle,
+  kioskStockSubtitle,
+} from "../lib/stockNav";
 import { supabase } from "../lib/supabase";
 import { BackLink, ErrorText, PageSkeleton, Screen, Title } from "../ui";
 import { FlagStockPanel } from "./VisitOps";
-import { LowOutListView, StockGlanceView, WarehouseListView, type OpenOrder, type StockAction } from "./stockViews";
+import { LowOutListView, StockGlanceView, StockTabs, WarehouseListView, type OpenOrder, type StockAction } from "./stockViews";
 
 type SkuRow = {
   id: string;
@@ -186,6 +193,7 @@ export function DupontBoard() {
         orders={openOrders}
         ordersOff={bundle.orders.data?.missing === true}
         busyId={busy}
+        canManageOrders={canManageWarehouseOrders(bundle.profile?.role)}
         onAction={onAction}
         onReceive={onReceive}
         onCancel={onCancel}
@@ -206,9 +214,9 @@ export function StockHomePage() {
   }));
   return (
     <Screen>
-      <Title sub={bundle.practice ? "Practice stock. Live counts stay untouched." : "Dupont counts first. A kiosk line is low, out, or OK."}>Stock</Title>
-      {bundle.skus.isLoading && !bundle.skus.data ? <PageSkeleton /> : <DupontBoard />}
-      <StockGlanceView locations={locations} lowCount={flags.length} />
+      <StockTabs current="kiosk" />
+      <Title sub={kioskStockSubtitle(bundle.practice)}>{KIOSK_STOCK_TITLE}</Title>
+      {bundle.sites.isLoading && !bundle.sites.data ? <PageSkeleton /> : <StockGlanceView locations={locations} lowCount={flags.length} />}
       <div className="mt-5">
         <FlagStockPanel />
       </div>
@@ -226,9 +234,9 @@ export function WarehousePage() {
   const bundle = useStockBundle();
   return (
     <Screen>
-      <BackLink to="/inventory">Stock</BackLink>
-      <Title sub={bundle.practice ? "Practice stock. Live counts stay untouched." : "On hand is the count at Dupont. An order on the way does not change it."}>Dupont</Title>
-      <DupontBoard />
+      <StockTabs current="dupont" />
+      <Title sub={dupontWarehouseSubtitle(bundle.practice)}>{DUPONT_WAREHOUSE_TITLE}</Title>
+      {bundle.skus.isLoading && !bundle.skus.data ? <PageSkeleton /> : <DupontBoard />}
     </Screen>
   );
 }
@@ -245,8 +253,9 @@ export function LowOutPage() {
   }));
   return (
     <Screen>
-      <BackLink to="/inventory">Stock</BackLink>
-      <Title sub="Every item flagged low or out. Status only.">Low or out</Title>
+      <StockTabs current="kiosk" />
+      <BackLink to="/inventory">Kiosk stock</BackLink>
+      <Title sub="Every kiosk item flagged low or out. Status only.">Low or out</Title>
       <LowOutListView rows={rows} />
     </Screen>
   );

@@ -14,6 +14,7 @@ Vitest covers:
 - Practice/live read and write rules, including trainees and submitted times
 - Start idempotency (same id five times is one visit) and completion replay
 - Due engine: every visit, every N days, weekly / biweekly / monthly, thresholds, milk bag, puck bin, arm-sensor placeholder, UofT Monday flag off when opening time is blank
+- Stock tabs stay split: Kiosk stock is `/inventory`, Dupont warehouse is `/inventory/dupont`, and warehouse order buttons are admin-only
 
 `scripts/rls-test.ts` loads the migrations into an in-process Postgres (no hosted database) and checks:
 
@@ -48,6 +49,8 @@ Vitest covers:
 - a new start that asks for photo audit has the requirement before that transaction returns
 - repeating that start does not add the requirement to an older visit or remove it from a new one
 - a changed photo's previous Drive acknowledgement cannot be stored again
+- a tech, and a trainee in practice, can add, take, and recount Dupont stock; visitors, inactive people, and signed-out callers cannot
+- a tech cannot record, receive, or cancel a warehouse order
 
 ## Manual, on a phone
 

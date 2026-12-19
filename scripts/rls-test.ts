@@ -2364,6 +2364,118 @@ async function main() {
     "Not needed was accepted on powder clean after the syrup change",
   );
 
+  const stockHome = readFileSync(resolve(root, "app/src/screens/StockPages.tsx"), "utf8");
+  const stockViews = readFileSync(resolve(root, "app/src/screens/stockViews.tsx"), "utf8");
+  const stockApp = readFileSync(resolve(root, "app/src/App.tsx"), "utf8");
+  const homePage = stockHome.slice(stockHome.indexOf("export function StockHomePage"), stockHome.indexOf("export function WarehousePage"));
+  const warehousePage = stockHome.slice(stockHome.indexOf("export function WarehousePage"), stockHome.indexOf("export function LowOutPage"));
+  assert(homePage.includes("<StockTabs") && homePage.includes("<StockGlanceView") && homePage.includes("<FlagStockPanel"), "Kiosk stock is missing the glance, flag panel, or tab switcher");
+  assert(!homePage.includes("<DupontBoard"), "Kiosk stock still shows the Dupont warehouse board");
+  assert(warehousePage.includes("<StockTabs") && warehousePage.includes("<DupontBoard"), "Dupont warehouse is missing the board or tab switcher");
+  assert(!warehousePage.includes("<StockGlanceView") && !warehousePage.includes("<FlagStockPanel"), "Dupont warehouse still shows kiosk stock flags");
+  assert(stockViews.includes("DUPONT_WAREHOUSE_PATH") && stockViews.includes("canManageOrders"), "the reorder banner or admin-only order controls are missing");
+  assert(stockApp.includes('path="/flags" element={<Navigate to="/inventory" replace />}'), "/flags no longer opens Kiosk stock");
+
+  const stockSql = readFileSync(resolve(root, "supabase/migrations", "0038_dupont_tech_stock_adjust.sql"), "utf8");
+  assert(!stockSql.includes("photo_audit") && !stockSql.includes("kc_confirmations"), "0038 depends on a table the live database does not have");
+  await db.exec(stockSql);
+  await db.exec(stockSql);
+  const stockDef = await db.query<{ def: string }>(
+    "select pg_get_functiondef(p.oid) as def from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'record_stock'",
+  );
+  assert(!stockDef.rows[0].def.includes("Only an admin can add or take Dupont stock"), "techs are still blocked from adding or taking Dupont stock");
+  const stockPriv = await db.query<{ anon_can: boolean; auth_can: boolean }>(`
+    select
+      has_function_privilege('anon', 'public.record_stock(uuid, uuid, text, numeric, text, uuid)', 'execute') as anon_can,
+      has_function_privilege('authenticated', 'public.record_stock(uuid, uuid, text, numeric, text, uuid)', 'execute') as auth_can
+  `);
+  assert(stockPriv.rows[0].anon_can !== true, "anon can call record_stock");
+  assert(stockPriv.rows[0].auth_can === true, "a signed-in person cannot call record_stock");
+
+  const VISITOR = "88888888-8888-4888-8888-888888888888";
+  await db.exec(`
+    insert into public.people (id, auth_user_id, full_name, goes_by, role, active, mode)
+    values ('${VISITOR}', '${VISITOR}', 'Visitor Example', 'Visitor', 'visitor', true, 'live');
+    update public.people set mode = 'live', active = true where id in ('${ADMIN}', '${TECH}', '${OTHER}');
+  `);
+
+  async function dupontQty(skuId: string, sandbox: boolean) {
+    const row = await db.query<{ n: number }>(`
+      select coalesce(sum(delta_base), 0)::float as n
+      from public.inventory_tx
+      where sku_id = '${skuId}' and location = 'dupont' and site_id is null and is_sandbox = ${sandbox}
+    `);
+    return Number(row.rows[0]?.n ?? 0);
+  }
+
+  const liveSku = liveOatStock.rows[0].id;
+  const practiceSku = oat.rows[0].id;
+  await asUser(ADMIN, `select public.record_stock('${liveSku}', null, 'recount', 20, 'seed live dupont', '${crypto.randomUUID()}'::uuid)`);
+  await asUser(TECH, `select public.record_stock('${liveSku}', null, 'add', 3, 'tech added', '${crypto.randomUUID()}'::uuid)`);
+  assert(await dupontQty(liveSku, false) === 23, "a tech could not add Dupont stock");
+  await asUser(TECH, `select public.record_stock('${liveSku}', null, 'take', 2, 'tech took', '${crypto.randomUUID()}'::uuid)`);
+  assert(await dupontQty(liveSku, false) === 21, "a tech could not take Dupont stock");
+  await asUser(TECH, `select public.record_stock('${liveSku}', null, 'recount', 18, 'tech recount', '${crypto.randomUUID()}'::uuid)`);
+  assert(await dupontQty(liveSku, false) === 18, "a tech could not recount Dupont stock");
+
+  await db.exec(`update public.people set mode = 'practice' where id = '${TECH}'`);
+  const practiceBefore = await dupontQty(practiceSku, true);
+  await asUser(TECH, `select public.record_stock('${practiceSku}', null, 'add', 4, 'practice add', '${crypto.randomUUID()}'::uuid)`);
+  await asUser(TECH, `select public.record_stock('${practiceSku}', null, 'take', 1, 'practice take', '${crypto.randomUUID()}'::uuid)`);
+  await asUser(TECH, `select public.record_stock('${practiceSku}', null, 'recount', ${practiceBefore + 5}, 'practice recount', '${crypto.randomUUID()}'::uuid)`);
+  assert(await dupontQty(practiceSku, true) === practiceBefore + 5, "a tech in practice could not adjust practice Dupont stock");
+  assert(await dupontQty(liveSku, false) === 18, "a tech in practice changed live Dupont stock");
+  await db.exec(`update public.people set mode = 'live' where id = '${TECH}'`);
+
+  const traineeBefore = await dupontQty(practiceSku, true);
+  await asUser(TRAINEE, `select public.record_stock('${practiceSku}', null, 'add', 2, 'trainee add', '${crypto.randomUUID()}'::uuid)`);
+  await asUser(TRAINEE, `select public.record_stock('${practiceSku}', null, 'take', 1, 'trainee take', '${crypto.randomUUID()}'::uuid)`);
+  await asUser(TRAINEE, `select public.record_stock('${practiceSku}', null, 'recount', ${traineeBefore + 3}, 'trainee recount', '${crypto.randomUUID()}'::uuid)`);
+  assert(await dupontQty(practiceSku, true) === traineeBefore + 3, "a trainee could not adjust practice Dupont stock");
+  await asUser(TRAINEE, `select public.record_stock('${liveSku}', null, 'add', 1, 'live sku in practice', '${crypto.randomUUID()}'::uuid)`);
+  assert(await dupontQty(liveSku, false) === 18, "a trainee changed live Dupont stock");
+
+  assert(
+    await errorIncludes(VISITOR, `select public.record_stock('${liveSku}', null, 'add', 1, 'visitor', '${crypto.randomUUID()}'::uuid)`, "Not allowed"),
+    "a visitor added Dupont stock",
+  );
+  assert(
+    await fails(null, `select public.record_stock('${liveSku}', null, 'take', 1, 'anon', '${crypto.randomUUID()}'::uuid)`),
+    "a signed-out caller changed Dupont stock",
+  );
+  await db.exec(`update public.people set active = false where id = '${TECH}'`);
+  assert(
+    await errorIncludes(TECH, `select public.record_stock('${liveSku}', null, 'recount', 18, 'inactive', '${crypto.randomUUID()}'::uuid)`, "Not allowed"),
+    "an inactive tech changed Dupont stock",
+  );
+  await db.exec(`update public.people set active = true, mode = 'live' where id = '${TECH}'`);
+
+  await asUser(ADMIN, `select public.record_warehouse_order('${liveSku}', 6, 'admin order', '${crypto.randomUUID()}'::uuid)`);
+  const liveOrder = await db.query<{ id: string }>(`
+    select id from public.warehouse_orders
+    where sku_id = '${liveSku}' and status = 'en_route' and is_sandbox = false
+    order by created_at desc
+    limit 1
+  `);
+  assert(liveOrder.rows[0]?.id, "the live warehouse order was not saved");
+  assert(
+    await errorIncludes(TECH, `select public.record_warehouse_order('${liveSku}', 2, 'tech order', '${crypto.randomUUID()}'::uuid)`, "Only an admin can record a warehouse order"),
+    "a tech recorded a warehouse order",
+  );
+  assert(
+    await errorIncludes(TECH, `select public.receive_warehouse_order('${liveOrder.rows[0].id}', '${crypto.randomUUID()}'::uuid)`, "Only an admin can change Dupont stock"),
+    "a tech received a warehouse order",
+  );
+  assert(
+    await errorIncludes(TECH, `select public.cancel_warehouse_order('${liveOrder.rows[0].id}')`, "Only an admin can cancel a warehouse order"),
+    "a tech cancelled a warehouse order",
+  );
+  assert(
+    await errorIncludes(TRAINEE, `select public.record_warehouse_order('${practiceSku}', 2, 'trainee order', '${crypto.randomUUID()}'::uuid)`, "Only an admin can record a warehouse order"),
+    "a trainee recorded a warehouse order",
+  );
+  await asUser(ADMIN, `select public.cancel_warehouse_order('${liveOrder.rows[0].id}')`);
+
   console.log("RLS checks passed");
   await db.close();
 }
