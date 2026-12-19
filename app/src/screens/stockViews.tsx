@@ -3,6 +3,15 @@ import { Link } from "react-router-dom";
 import { formatQty } from "../lib/packEntry";
 import { listCategories } from "../lib/skuPicker";
 import { UNCATEGORISED, countUnits, groupWarehouseRows, locationStatusLabel, naturalAmount, showsUnitSwitch, toBaseCount, warehouseCategoryName, warehouseWarningVisible, type WarehouseRow } from "../lib/stockGlance";
+import {
+  AT_THE_KIOSKS_HEADING,
+  AT_THE_KIOSKS_SUB,
+  DUPONT_COUNTS_HEADING,
+  DUPONT_COUNTS_SUB,
+  DUPONT_WAREHOUSE_PATH,
+  STOCK_TABS,
+  type StockTabId,
+} from "../lib/stockNav";
 import { Button, inputClass } from "../ui";
 
 export type LocationGlance = { id: string; name: string; status: "ok" | "low" | "out" };
@@ -12,7 +21,7 @@ export type StockAction = "recount" | "take" | "add" | "order";
 export function ReorderBanner({ items }: { items: { id: string; name: string; amount: string }[] }) {
   if (items.length === 0) return null;
   return (
-    <Link to="/inventory" className="mb-4 block rounded-3xl bg-red-700 p-4 text-white shadow-sm">
+    <Link to={DUPONT_WAREHOUSE_PATH} className="mb-4 block rounded-3xl bg-red-700 p-4 text-white shadow-sm">
       <p className="text-sm font-bold uppercase tracking-wide">Reorder</p>
       <ul className="mt-2 grid gap-1">
         {items.map((item) => (
@@ -26,6 +35,28 @@ export function ReorderBanner({ items }: { items: { id: string; name: string; am
   );
 }
 
+export function StockTabs({ current }: { current: StockTabId }) {
+  return (
+    <nav aria-label="Stock" className="mb-4 grid grid-cols-2 gap-2">
+      {STOCK_TABS.map((tab) => {
+        const selected = tab.id === current;
+        return (
+          <Link
+            key={tab.id}
+            to={tab.to}
+            aria-current={selected ? "page" : undefined}
+            className={`flex min-h-14 items-center justify-center rounded-2xl px-3 text-center text-base font-semibold shadow-sm ${
+              selected ? "bg-[var(--accent)] text-white" : "bg-white text-stone-800 ring-1 ring-black/5"
+            }`}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function StockGlanceView({
   locations,
   lowCount,
@@ -34,8 +65,9 @@ export function StockGlanceView({
   lowCount: number;
 }) {
   return (
-    <section className="mt-8">
-      <h2 className="mb-2 text-xl font-semibold">At the kiosks</h2>
+    <section>
+      <h2 className="text-xl font-semibold">{AT_THE_KIOSKS_HEADING}</h2>
+      <p className="mb-2 mt-1 text-sm text-stone-600">{AT_THE_KIOSKS_SUB}</p>
       <div className="grid gap-2">
         {locations.map((location) => (
           <div key={location.id} className="flex min-h-14 items-center justify-between rounded-2xl bg-white px-4 shadow-sm ring-1 ring-black/5">
@@ -74,6 +106,7 @@ export function WarehouseListView({
   orders,
   ordersOff,
   busyId,
+  canManageOrders,
   onAction,
   onReceive,
   onCancel,
@@ -82,6 +115,7 @@ export function WarehouseListView({
   orders: OpenOrder[];
   ordersOff: boolean;
   busyId: string;
+  canManageOrders: boolean;
   onAction: (action: StockAction, skuId: string, qty: number) => Promise<void>;
   onReceive: (orderId: string) => Promise<void>;
   onCancel: (orderId: string) => Promise<void>;
@@ -97,7 +131,8 @@ export function WarehouseListView({
 
   return (
     <div className="grid gap-3">
-      <h2 className="text-xl font-semibold">Dupont</h2>
+      <h2 className="text-xl font-semibold">{DUPONT_COUNTS_HEADING}</h2>
+      <p className="text-sm text-stone-600">{DUPONT_COUNTS_SUB}</p>
       {chips.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           <button
@@ -129,6 +164,7 @@ export function WarehouseListView({
               orders={orders.filter((order) => order.skuId === row.skuId)}
               ordersOff={ordersOff}
               busyId={busyId}
+              canManageOrders={canManageOrders}
               onAction={onAction}
               onReceive={onReceive}
               onCancel={onCancel}
@@ -147,6 +183,7 @@ function WarehouseItem({
   orders,
   ordersOff,
   busyId,
+  canManageOrders,
   onAction,
   onReceive,
   onCancel,
@@ -155,6 +192,7 @@ function WarehouseItem({
   orders: OpenOrder[];
   ordersOff: boolean;
   busyId: string;
+  canManageOrders: boolean;
   onAction: (action: StockAction, skuId: string, qty: number) => Promise<void>;
   onReceive: (orderId: string) => Promise<void>;
   onCancel: (orderId: string) => Promise<void>;
@@ -219,18 +257,18 @@ function WarehouseItem({
         <p className="mt-1 text-base font-semibold text-amber-900">On the way · {naturalAmount(onTheWay, row.packs, row.baseUnit)}</p>
       ) : null}
       {warning ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className={`mt-3 grid gap-2 ${canManageOrders && !ordersOff ? "grid-cols-2" : "grid-cols-1"}`}>
           <Button tone="quiet" disabled={busy} onClick={() => open("recount")}>Count is wrong</Button>
-          {ordersOff ? null : <Button disabled={busy} onClick={() => open("order")}>Reordered</Button>}
+          {canManageOrders && !ordersOff ? <Button disabled={busy} onClick={() => open("order")}>Reordered</Button> : null}
         </div>
       ) : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {warning ? null : <Button tone="quiet" disabled={busy} onClick={() => open("recount")}>Correct count</Button>}
         <Button tone="quiet" disabled={busy} onClick={() => open("take")}>Took some</Button>
         <Button tone="quiet" disabled={busy} onClick={() => open("add")}>Added some</Button>
-        {ordersOff || warning ? null : (
+        {canManageOrders && !ordersOff && !warning ? (
           <Button tone="quiet" disabled={busy} onClick={() => open("order")}>Reordered, on the way</Button>
-        )}
+        ) : null}
       </div>
       {panel ? (
         <div className="mt-3">
@@ -271,30 +309,34 @@ function WarehouseItem({
         <div key={order.id} className="mt-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-stone-700">On the way · {naturalAmount(order.qtyBase, row.packs, row.baseUnit)}</p>
-            <Button tone="quiet" disabled={busy} onClick={() => void onReceive(order.id)}>
-              {busyId === `receive:${order.id}` ? "Saving…" : "Received"}
-            </Button>
+            {canManageOrders ? (
+              <Button tone="quiet" disabled={busy} onClick={() => void onReceive(order.id)}>
+                {busyId === `receive:${order.id}` ? "Saving…" : "Received"}
+              </Button>
+            ) : null}
           </div>
-          {cancelId === order.id ? (
-            <div className="mt-2 rounded-2xl bg-stone-50 p-3">
-              <p className="text-sm text-stone-700">Cancel this order? On hand stays the same.</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <Button tone="quiet" disabled={busy} onClick={() => setCancelId(null)}>Keep it</Button>
-                <Button disabled={busy} onClick={() => void onCancel(order.id)}>
-                  {busyId === `cancel:${order.id}` ? "Saving…" : "Cancel order"}
-                </Button>
+          {canManageOrders ? (
+            cancelId === order.id ? (
+              <div className="mt-2 rounded-2xl bg-stone-50 p-3">
+                <p className="text-sm text-stone-700">Cancel this order? On hand stays the same.</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Button tone="quiet" disabled={busy} onClick={() => setCancelId(null)}>Keep it</Button>
+                  <Button disabled={busy} onClick={() => void onCancel(order.id)}>
+                    {busyId === `cancel:${order.id}` ? "Saving…" : "Cancel order"}
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="mt-2 min-h-10 text-sm font-semibold text-[var(--accent)]"
-              disabled={busy}
-              onClick={() => setCancelId(order.id)}
-            >
-              Cancel
-            </button>
-          )}
+            ) : (
+              <button
+                type="button"
+                className="mt-2 min-h-10 text-sm font-semibold text-[var(--accent)]"
+                disabled={busy}
+                onClick={() => setCancelId(order.id)}
+              >
+                Cancel
+              </button>
+            )
+          ) : null}
         </div>
       ))}
     </section>
