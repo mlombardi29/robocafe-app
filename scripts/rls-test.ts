@@ -2256,6 +2256,114 @@ async function main() {
   assert(practiceSaved.rows[0].start_local === `${serviceToday} 00:30` && practiceSaved.rows[0].end_local === `${serviceToday} 01:15`, "practice clocks were rewritten");
   await db.exec(`update public.people set mode = 'live' where id = '${TECH}'`);
 
+  const syrupSql = readFileSync(resolve(root, "supabase/migrations", "0037_syrup_every_2_days.sql"), "utf8");
+  await db.exec(syrupSql);
+  await db.exec(syrupSql);
+
+  const stampDef = await db.query<{ def: string }>(
+    "select pg_get_functiondef(p.oid) as def from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'stamp_visit_not_needed'",
+  );
+  assert(!stampDef.rows[0].def.includes("'syrup'"), "syrup stayed on the Not needed blocklist");
+  assert(!stampDef.rows[0].def.includes("syrup_topups"), "syrup_topups was added to the Not needed blocklist");
+
+  const syrupRows = await db.query<{
+    code: string;
+    key: string;
+    title: string;
+    cadence_type: string;
+    cadence_days: number | null;
+    required: boolean;
+    status: string;
+    position: number;
+    details: string | null;
+  }>(`
+    select m.code, i.key, i.title, i.cadence_type, i.cadence_days, i.required, i.status, i.position, i.details
+    from public.checklist_items i
+    join public.checklist_sections s on s.id = i.section_id
+    join public.checklist_templates t on t.id = s.template_id
+    join public.models m on m.id = t.model_id
+    where i.key in ('syrup', 'syrup_topups')
+      and i.is_sandbox = false
+      and t.is_sandbox = false
+      and t.published
+    order by m.code, i.position
+  `);
+  assert(syrupRows.rows.length === 6, `expected syrup and syrup_topups on three templates, got ${syrupRows.rows.length}`);
+  for (const code of ["s22", "s35", "s5"]) {
+    const cleaning = syrupRows.rows.find((row) => row.code === code && row.key === "syrup");
+    const topups = syrupRows.rows.find((row) => row.code === code && row.key === "syrup_topups");
+    assert(cleaning?.title === "Syrup cleaning", `${code} syrup title was ${cleaning?.title}`);
+    assert(cleaning?.cadence_type === "every_n_days" && cleaning.cadence_days === 2, `${code} syrup cadence was ${cleaning?.cadence_type}/${cleaning?.cadence_days}`);
+    assert(cleaning?.required === true && cleaning.status === "active", `${code} syrup lost required/active`);
+    assert(cleaning?.details?.includes("Open the syrup drawer"), `${code} syrup cleaning steps were rewritten`);
+    assert(topups?.title === "Syrup top-ups", `${code} syrup_topups title was ${topups?.title}`);
+    assert(topups?.cadence_type === "every_visit" && topups.cadence_days == null, `${code} syrup_topups cadence was ${topups?.cadence_type}/${topups?.cadence_days}`);
+    assert(topups?.required === true && topups.status === "active", `${code} syrup_topups lost required/active`);
+    assert(topups?.position === (cleaning?.position ?? -1) + 1, `${code} syrup_topups was not right after syrup`);
+    assert(topups?.details?.includes("Check syrup bottle levels and top up as needed."), `${code} syrup_topups details missing`);
+    assert(topups?.details?.includes("Make sure caps are tight on top."), `${code} syrup_topups cap step missing`);
+  }
+  const syrupDupes = await db.query<{ n: number }>(`
+    select count(*)::int as n
+    from public.checklist_items i
+    join public.checklist_sections s on s.id = i.section_id
+    join public.checklist_templates t on t.id = s.template_id
+    where i.key = 'syrup_topups' and t.published and t.is_sandbox = false
+  `);
+  assert(syrupDupes.rows[0].n === 3, `a second 0037 run inserted extra syrup_topups rows: ${syrupDupes.rows[0].n}`);
+  const positionClash = await db.query<{ n: number }>(`
+    select count(*)::int as n
+    from (
+      select section_id, position
+      from public.checklist_items
+      group by section_id, position
+      having count(*) > 1
+    ) clash
+  `);
+  assert(positionClash.rows[0].n === 0, "syrup insert left duplicate checklist positions");
+  const retiredGarbage = await db.query<{ status: string; position: number }>(`
+    select i.status, i.position
+    from public.checklist_items i
+    join public.checklist_sections s on s.id = i.section_id
+    join public.checklist_templates t on t.id = s.template_id
+    join public.models m on m.id = t.model_id
+    where m.code = 's22' and i.key = 'garbage' and t.published and t.is_sandbox = false
+  `);
+  assert(retiredGarbage.rows[0]?.status === "retired", "UofT garbage was not kept retired after the syrup insert");
+
+  await db.exec(`
+    update public.service_sessions
+      set status = 'voided'
+      where person_id = '${TECH}'
+        and status = 'open'
+        and site_id = '${sinai}';
+  `);
+  const syrupVisit = crypto.randomUUID();
+  await asUser(TECH, `select public.start_session('${syrupVisit}'::uuid, '${sinai}'::uuid, ${atToronto(serviceToday, "11:45")})`);
+  const syrupFlags = await db.query<{ key: string; id: string; allowed: string | null; title: string }>(`
+    select item->>'key' as key, item->>'id' as id, item->>'not_needed_allowed' as allowed, item->>'title' as title
+    from public.service_sessions sess,
+      jsonb_array_elements(sess.checklist_snapshot->'sections') sec,
+      jsonb_array_elements(sec->'items') item
+    where sess.id = '${syrupVisit}' and item->>'key' in ('syrup', 'syrup_topups', 'powder_clean')
+  `);
+  const syrupFlag = syrupFlags.rows.find((row) => row.key === "syrup");
+  const topupFlag = syrupFlags.rows.find((row) => row.key === "syrup_topups");
+  const powderFlag = syrupFlags.rows.find((row) => row.key === "powder_clean");
+  assert(syrupFlag?.allowed === "true" && syrupFlag.title === "Syrup cleaning", "a new visit still locked Not needed on syrup cleaning");
+  assert(topupFlag?.allowed === "true" && topupFlag.title === "Syrup top-ups", "a new visit locked Not needed on syrup top-ups");
+  assert(powderFlag?.allowed === "false", "powder clean lost its Not needed lock");
+  await asUser(TECH, `select public.save_completion('${syrupVisit}', '${syrupFlag!.id}', 'not_needed', null, '', null, 1, '${crypto.randomUUID()}', 'syrup')`);
+  await asUser(TECH, `select public.save_completion('${syrupVisit}', '${topupFlag!.id}', 'not_needed', null, '', null, 1, '${crypto.randomUUID()}', 'syrup_topups')`);
+  assert(
+    await errorIncludes(
+      TECH,
+      `select public.save_completion('${syrupVisit}', '${powderFlag!.id}', 'not_needed', null, '', null, 1, '${crypto.randomUUID()}', 'powder_clean')`,
+      "every service",
+    ),
+    "Not needed was accepted on powder clean after the syrup change",
+  );
+
   console.log("RLS checks passed");
   await db.close();
 }

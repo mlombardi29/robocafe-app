@@ -94,6 +94,18 @@ describe("evaluateDue", () => {
     expect(evaluateDue(step, null, today).detail).toBe("Not recorded yet · needed every 4 days");
   });
 
+  it("shows syrup cleaning every visit and marks it due at 2 days", () => {
+    const step = item({ key: "syrup", cadenceType: "every_n_days", cadenceDays: 2 });
+    const fresh = evaluateDue(step, "2026-11-08", today);
+    expect(fresh.show).toBe(true);
+    expect(fresh.due).toBe(false);
+    expect(fresh.detail).toBe("Early. Day 2 of 2 — due tomorrow");
+    const due = evaluateDue(step, "2026-11-07", today);
+    expect(due.due).toBe(true);
+    expect(due.detail).toContain("Due today");
+    expect(evaluateDue(step, null, today).detail).toBe("Not recorded yet · needed every 2 days");
+  });
+
   it("shows the puck bin and highlights overdue at 2 days", () => {
     const step = item({ key: "empty_pucks", cadenceType: "check_decide" });
     expect(evaluateDue(step, "2026-11-08", today).overdue).toBe(false);

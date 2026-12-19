@@ -22,7 +22,6 @@ const MANDATORY_KEYS = [
   "maintenance_mode",
   "long_water",
   "start_milk_clean",
-  "syrup",
   "powder_clean",
   "glass",
   "wipe_cameo",
